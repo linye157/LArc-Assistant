@@ -1,0 +1,72 @@
+{
+  "flow": {
+    "flow_rest_confirm": [
+      {
+        "target": "next",
+        "after": [
+          "home",
+          "event",
+          "flow_dialog"
+        ],
+        "label": "确认休息"
+      }
+    ],
+    "flow_race_confirm": [
+      {
+        "target": "next",
+        "after": [
+          "flow_race_start"
+        ],
+        "label": "确认目标比赛"
+      }
+    ],
+    "flow_race_start": [
+      {
+        "target": "next",
+        "after": [
+          "flow_race_result"
+        ],
+        "label": "运行目标比赛"
+      }
+    ],
+    "flow_race_result": [
+      {
+        "target": "next",
+        "after": [
+          "home",
+          "event",
+          "flow_dialog",
+          "done"
+        ],
+        "label": "完成比赛"
+      }
+    ],
+    "flow_apt_confirm": [
+      {
+        "target": "next",
+        "after": [
+          "aptitude"
+        ],
+        "label": "确认消耗适应点"
+      }
+    ]
+  },
+  "events": [
+    {
+      "titles": [
+        "替换为游戏中的准确事件标题"
+      ],
+      "options": [
+        "替换为希望选择的游戏选项文字"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "圆弧的艺术家",
+      "kind": "heal",
+      "recovery": 0.055,
+      "reliability": 0.85
+    }
+  ]
+}

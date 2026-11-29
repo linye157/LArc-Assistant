@@ -1,0 +1,201 @@
+{
+  "id": "larc",
+  "name": "逐星之旅 凯旋门计划",
+  "stat_caps": {
+    "speed": 1600,
+    "stamina": 1600,
+    "power": 1500,
+    "guts": 1500,
+    "wisdom": 1300
+  },
+  "support_bonuses": {
+    "satake": 15,
+    "佐岳五月": 15
+  },
+  "supporter_goals": [
+    {
+      "turn": 24,
+      "amount": 7000
+    },
+    {
+      "turn": 54,
+      "amount": 42000
+    }
+  ],
+  "mandatory": [
+    {
+      "turn": 12,
+      "name": "出道战",
+      "aliases": [
+        "出道战",
+        "出道赛",
+        "新人战",
+        "初级新人战"
+      ]
+    },
+    {
+      "turn": 34,
+      "name": "全国德比",
+      "aliases": [
+        "全国德比",
+        "日本德比"
+      ]
+    },
+    {
+      "turn": 41,
+      "name": "尼尔锦标",
+      "aliases": [
+        "尼尔锦标"
+      ],
+      "required": [
+        "turf",
+        "longchamp",
+        "rhythm",
+        "nutrition",
+        "french",
+        "expedition"
+      ]
+    },
+    {
+      "turn": 43,
+      "name": "凯旋门奖",
+      "aliases": [
+        "凯旋门奖",
+        "凯旋门赏"
+      ],
+      "required": [
+        "turf",
+        "longchamp",
+        "rhythm",
+        "nutrition",
+        "french",
+        "expedition",
+        "boldness",
+        "mental"
+      ]
+    },
+    {
+      "turn": 60,
+      "name": "宝冢纪念",
+      "aliases": [
+        "宝冢纪念",
+        "宝塚纪念",
+        "宝家纪念"
+      ]
+    },
+    {
+      "turn": 65,
+      "name": "福伊锦标",
+      "aliases": [
+        "福伊锦标"
+      ],
+      "required": [
+        "turf",
+        "longchamp",
+        "rhythm",
+        "nutrition",
+        "french",
+        "expedition",
+        "boldness",
+        "mental"
+      ]
+    },
+    {
+      "turn": 67,
+      "name": "凯旋门奖",
+      "aliases": [
+        "凯旋门奖",
+        "凯旋门赏"
+      ],
+      "required": [
+        "turf",
+        "longchamp",
+        "rhythm",
+        "nutrition",
+        "french",
+        "expedition",
+        "boldness",
+        "mental",
+        "hopes"
+      ]
+    }
+  ],
+  "aptitudes": {
+    "turf": {
+      "name": "海外洋草适性",
+      "lv2": 50,
+      "lv3": 200,
+      "priority": 30
+    },
+    "longchamp": {
+      "name": "隆尚适性",
+      "lv2": 50,
+      "lv3": 200,
+      "priority": 31
+    },
+    "rhythm": {
+      "name": "生活节奏",
+      "lv2": 100,
+      "lv3": 200,
+      "priority": 11
+    },
+    "nutrition": {
+      "name": "营养管理",
+      "lv2": 100,
+      "lv3": 200,
+      "priority": 16
+    },
+    "french": {
+      "name": "法语能力",
+      "lv2": 100,
+      "lv3": 200,
+      "priority": 0
+    },
+    "expedition": {
+      "name": "海外远征",
+      "lv2": 100,
+      "lv3": 200,
+      "priority": 20
+    },
+    "boldness": {
+      "name": "胆魄",
+      "lv2": 200,
+      "lv3": 300,
+      "priority": 18
+    },
+    "mental": {
+      "name": "意志力",
+      "lv2": 200,
+      "lv3": 300,
+      "priority": 17
+    },
+    "hopes": {
+      "name": "凯旋门的希望",
+      "lv2": 200,
+      "priority": 35
+    },
+    "dream": {
+      "name": "凯旋门连霸之梦",
+      "lv2": 150,
+      "priority": 0
+    }
+  },
+  "excluded_card_types": [
+    "group"
+  ],
+  "representative_turns": [
+    24,
+    36,
+    54,
+    60
+  ],
+  "qualification_races": [
+    {
+      "turn": 29,
+      "name": "弥生奖",
+      "aliases": [
+        "弥生奖"
+      ]
+    }
+  ]
+}

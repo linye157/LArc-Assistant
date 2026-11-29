@@ -1,0 +1,13 @@
+{
+  "state":{"turn":32,"stats":{"speed":642,"stamina":540,"power":490,"guts":360,"wisdom":484},"energy":58,"mood":3,"aptitude_points":150,"ss_wins":15,"supporters":20600,"skill_points":380},
+  "actions":[
+    {"id":"speed","kind":"train","label":"速度训练","gains":{"speed":33,"power":16},"energy":-20,"failure":2,"skill_points":12,"bond":2,"gauge":4},
+    {"id":"stamina","kind":"train","label":"耐力训练","gains":{"stamina":43,"guts":16},"energy":-19,"failure":4,"skill_points":13,"bond":2,"gauge":3},
+    {"id":"power","kind":"train","label":"力量训练","gains":{"power":37,"stamina":15},"energy":-20,"failure":4,"skill_points":12,"bond":2,"gauge":2},
+    {"id":"guts","kind":"train","label":"毅力训练","gains":{"speed":8,"power":8,"guts":18},"energy":-22,"failure":11,"skill_points":12,"bond":1,"gauge":2},
+    {"id":"wisdom","kind":"train","label":"智力训练","gains":{"speed":8,"wisdom":24},"energy":5,"failure":0,"skill_points":13,"bond":1,"gauge":1},
+    {"id":"ss","kind":"ss","label":"群星赛","tier":"SSS","members":5,"gains":{"speed":17,"stamina":22,"power":9,"guts":10,"wisdom":8},"aptitude_points":50,"supporters":3200,"energy":8,"skill_points":20},
+    {"id":"rest","kind":"rest","label":"休息","energy":50},
+    {"id":"outing","kind":"outing","label":"外出","energy":22,"mood":1}
+  ]
+}

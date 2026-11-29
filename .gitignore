@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+verification/
+效果图/
+data/local-settings.json
+data/inventory*.json
+!data/inventory.example.json
+.env
+.env.*

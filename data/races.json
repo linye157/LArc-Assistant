@@ -1,0 +1,10 @@
+[
+  {"id":"nakayama-2500","name":"中山大奖赛","course":"中山","meters":2500,"surface":"turf","turn":"顺·内","season":"冬","weather":"晴","ground":"良","aliases":["有马纪念","有马纪念赛","Arima Kinen"],"source":"https://www.taptap.cn/moment/865276188942141074"},
+  {"id":"nakayama-2500-snow","name":"群英联赛 长距离（中山2500）","course":"中山","meters":2500,"surface":"turf","turn":"顺·内","season":"冬","weather":"雪","ground":"重","stamina_adjustment":55,"aliases":["中山2500雪","2026年11月群英联赛长距离"],"source":"https://www.taptap.cn/moment/864814193180672468"},
+  {"id":"longchamp-2400","name":"凯旋门奖","course":"隆尚","meters":2400,"surface":"turf","turn":"顺","season":"秋","aliases":["凯旋门杯","隆尚2400","凯旋门赏","Prix de l’Arc de Triomphe"],"source":"https://wiki.biligame.com/umamusume/隆尚杯攻略"},
+  {"id":"longchamp-2400-rain","name":"群英联赛 中距离（隆尚2400）","course":"隆尚","meters":2400,"surface":"turf","turn":"顺","season":"秋","weather":"雨","ground":"重","stamina_adjustment":35,"aliases":["隆尚2400雨","2026年10月群英联赛中距离"],"source":"https://www.taptap.cn/moment/850097912376461909"},
+  {"id":"kyoto-3200","name":"天王奖（春）","course":"京都","meters":3200,"surface":"turf","turn":"顺·外","season":"春","stamina_adjustment":145,"aliases":["天皇赏春","天王奖春","春天皇"],"source":"https://wiki.biligame.com/umamusume/简/天王奖（春）"},
+  {"id":"tokyo-2400","name":"全国德比","course":"东京","meters":2400,"surface":"turf","turn":"逆","season":"春","aliases":["日本德比","東京優駿","东京优骏"],"source":"https://wiki.biligame.com/umamusume/简/全国德比"},
+  {"id":"nakayama-2000","name":"皋月奖","course":"中山","meters":2000,"surface":"turf","turn":"顺·内","season":"春","stamina_adjustment":-115,"aliases":["皋月赏"],"source":"https://wiki.biligame.com/umamusume/简/皋月奖"},
+  {"id":"hanshin-2200","name":"宝冢纪念","course":"阪神","meters":2200,"surface":"turf","turn":"顺·内","season":"夏","stamina_adjustment":-50,"aliases":["宝塚纪念"],"source":"https://wiki.biligame.com/umamusume/简/宝冢纪念"}
+]

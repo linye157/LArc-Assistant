@@ -1,0 +1,26 @@
+{
+  "characters": [
+    {"id":"goldship-base","character_id":"goldship","name":"黄金船","aptitude":{"turf":"A","dirt":"G","short":"G","mile":"C","middle":"A","long":"A","front":"G","pace":"B","late":"B","end":"A"},"growth":{"stamina":20,"power":10}},
+    {"id":"mcqueen-base","character_id":"mcqueen","name":"目白麦昆","aptitude":{"turf":"A","dirt":"E","short":"G","mile":"F","middle":"A","long":"A","front":"B","pace":"A","late":"D","end":"F"},"growth":{"stamina":20,"wisdom":10}},
+    {"id":"cafe-base","character_id":"cafe","name":"曼城茶座","aptitude":{"turf":"A","dirt":"G","short":"G","mile":"F","middle":"B","long":"A","front":"G","pace":"B","late":"A","end":"C"},"growth":{"stamina":30}},
+    {"id":"vodka-base","character_id":"vodka","name":"伏特加","aptitude":{"turf":"A","dirt":"G","short":"F","mile":"A","middle":"A","long":"F","front":"C","pace":"B","late":"A","end":"F"},"growth":{"speed":10,"power":20}}
+  ],
+  "supports":[
+    {"id":"kitasan","character_id":"kitasan","name":"北部玄驹·速度","type":"speed","rarity":"SSR","level":45,"effects":{"training":10,"specialty":60}},
+    {"id":"el-speed","character_id":"el","name":"神鹰·速度","type":"speed","rarity":"SSR","level":40},
+    {"id":"sweep-speed","character_id":"sweep","name":"东商变革·速度","type":"speed","rarity":"SR","level":45},
+    {"id":"creek","character_id":"creek","name":"超级小海湾·耐力","type":"stamina","rarity":"SSR","level":45,"skills":[{"name":"圆弧的艺术家","kind":"heal","recovery":0.055,"reliability":0.87}]},
+    {"id":"rice","character_id":"rice","name":"米浴·力量","type":"power","rarity":"SSR","level":40,"skills":[{"name":"圆弧的艺术家","kind":"heal","recovery":0.055,"reliability":0.87}]},
+    {"id":"fine","character_id":"fine","name":"美妙姿势·智力","type":"wisdom","rarity":"SSR","level":45},
+    {"id":"tachyon","character_id":"tachyon","name":"爱丽速子·智力","type":"wisdom","rarity":"SR","level":45},
+    {"id":"satake","character_id":"satake","name":"佐岳五月·黎明正在逼近","type":"friend","rarity":"SSR","level":50,"source":"borrow"},
+    {"id":"sound","character_id":"sound","name":"万籁争鸣·耐力","type":"stamina","rarity":"SSR","level":50,"source":"borrow"},
+    {"id":"goldship-speed","character_id":"goldship","name":"黄金船·速度","type":"speed","rarity":"SSR","level":50}
+  ],
+  "parents":[
+    {"id":"p-own1","character_id":"rudolf","name":"鲁道夫象征（自有示例）","factors":{"stamina":6,"long":2,"middle":1}},
+    {"id":"p-own2","character_id":"teio","name":"东海帝皇（自有示例）","factors":{"power":6,"middle":3}},
+    {"id":"p-loan1","character_id":"diamond","name":"里见光钻（借用示例）","source":"borrow","factors":{"stamina":9,"long":3}},
+    {"id":"p-loan2","character_id":"brian","name":"成田白仁（借用示例）","source":"borrow","factors":{"speed":6,"middle":3}}
+  ]
+}

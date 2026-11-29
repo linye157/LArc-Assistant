@@ -1,0 +1,504 @@
+[
+  {
+    "name": "中山赛场○",
+    "kind": "green",
+    "course": "中山",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "京都赛场○",
+    "kind": "green",
+    "course": "京都",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "隆尚赛场○",
+    "kind": "green",
+    "course": "隆尚",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "东京赛场○",
+    "kind": "green",
+    "course": "东京",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "阪神赛场○",
+    "kind": "green",
+    "course": "阪神",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "非标准距离○",
+    "kind": "green",
+    "nonstandard": true,
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "标准距离○",
+    "kind": "green",
+    "standard": true,
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "顺时针○",
+    "kind": "green",
+    "turn": "顺",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "逆时针○",
+    "kind": "green",
+    "turn": "逆",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "春季优俊少女○",
+    "kind": "green",
+    "season": "春",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "夏季优俊少女○",
+    "kind": "green",
+    "season": "夏",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "秋季优俊少女○",
+    "kind": "green",
+    "season": "秋",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "冬季优俊少女○",
+    "kind": "green",
+    "season": "冬",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "晴天○",
+    "kind": "green",
+    "weather": "晴",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "阴天○",
+    "kind": "green",
+    "weather": "阴",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "雨天○",
+    "kind": "green",
+    "weather": "雨",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "雪天○",
+    "kind": "green",
+    "weather": "雪",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "良好场地○",
+    "kind": "green",
+    "ground": "良",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "道恶○",
+    "aliases": [
+      "不良场地○"
+    ],
+    "kind": "green",
+    "ground": [
+      "稍重",
+      "重",
+      "不良"
+    ],
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "向着，更远的地方……",
+    "kind": "early_late_accel",
+    "tracks": [
+      [
+        "中山",
+        2500,
+        "turf"
+      ]
+    ],
+    "style": "late",
+    "reliability": 0.79
+  },
+  {
+    "name": "怒涛般的追击",
+    "kind": "late_speed",
+    "distance": "long",
+    "family": "追击",
+    "reliability": 0.69,
+    "strength": 1.85
+  },
+  {
+    "name": "追击",
+    "kind": "late_speed",
+    "distance": "long",
+    "family": "追击",
+    "reliability": 0.69
+  },
+  {
+    "name": "十万火急",
+    "kind": "late_speed",
+    "distance": "long",
+    "style": "late",
+    "reliability": 0.8,
+    "strength": 1.2
+  },
+  {
+    "name": "一线胜机",
+    "kind": "early_late_accel",
+    "distance": "middle",
+    "reliability": 0.74
+  },
+  {
+    "name": "特立独行",
+    "kind": "mid_speed",
+    "distance": [
+      "long",
+      "middle"
+    ],
+    "style": [
+      "late",
+      "end"
+    ],
+    "reliability": 0.78
+  },
+  {
+    "name": "锁定",
+    "kind": "mid_speed",
+    "distance": "long",
+    "style": [
+      "late",
+      "end"
+    ],
+    "reliability": 0.78
+  },
+  {
+    "name": "准备外道超越",
+    "kind": "late_speed",
+    "style": "late",
+    "reliability": 0.58
+  },
+  {
+    "name": "最后冲刺",
+    "kind": "late_speed",
+    "reliability": 0.68
+  },
+  {
+    "name": "巅峰之梦",
+    "kind": "late_speed",
+    "reliability": 0.9,
+    "strength": 1.7
+  },
+  {
+    "name": "尾流",
+    "kind": "mid_speed",
+    "reliability": 0.88
+  },
+  {
+    "name": "快速",
+    "kind": "mid_speed",
+    "reliability": 0.83
+  },
+  {
+    "name": "弧线大师",
+    "kind": "mid_speed",
+    "family": "弯道速度",
+    "strength": 1.8,
+    "reliability": 0.9
+  },
+  {
+    "name": "弯道能手○",
+    "kind": "mid_speed",
+    "family": "弯道速度",
+    "reliability": 0.9
+  },
+  {
+    "name": "弯道恢复○",
+    "kind": "heal",
+    "family": "弯道恢复",
+    "recovery": 0.015,
+    "reliability": 0.9
+  },
+  {
+    "name": "深呼吸",
+    "kind": "heal",
+    "distance": "long",
+    "recovery": 0.015,
+    "reliability": 0.8
+  },
+  {
+    "name": "全国第一的优俊少女",
+    "kind": "late_speed",
+    "distance": "long",
+    "reliability": 0.9,
+    "strength": 1.9
+  },
+  {
+    "name": "永不言弃",
+    "kind": "mid_speed",
+    "family": "坚定之心",
+    "reliability": 0.9,
+    "strength": 1.55
+  },
+  {
+    "name": "坚定之心",
+    "kind": "mid_speed",
+    "family": "坚定之心",
+    "reliability": 0.9
+  },
+  {
+    "name": "坚定一心",
+    "kind": "early_late_accel",
+    "distance": "long",
+    "style": "front",
+    "tracks": [
+      [
+        "京都",
+        3200,
+        "turf"
+      ]
+    ],
+    "required": true,
+    "reliability": 0.95,
+    "family": "长距离终盘直线加速"
+  },
+  {
+    "name": "喘口气",
+    "kind": "heal",
+    "distance": "long",
+    "recovery": 0.055,
+    "strength": 1.95,
+    "reliability": 0.94,
+    "family": "直线回复"
+  },
+  {
+    "name": "磐石之势",
+    "kind": "start",
+    "style": "front",
+    "reliability": 0.9,
+    "strength": 2.2,
+    "family": "开局三触发",
+    "requires_start_count": 3
+  },
+  {
+    "name": "打基础",
+    "kind": "start",
+    "style": "front",
+    "reliability": 0.9,
+    "family": "开局三触发",
+    "requires_start_count": 3
+  },
+  {
+    "name": "领跑者",
+    "kind": "mid_speed",
+    "style": "front",
+    "reliability": 0.94,
+    "strength": 1.9
+  },
+  {
+    "name": "先手必胜",
+    "kind": "start",
+    "style": "front",
+    "reliability": 0.97,
+    "strength": 1.8,
+    "family": "抢先",
+    "start_trigger": true
+  },
+  {
+    "name": "抢先",
+    "kind": "start",
+    "style": "front",
+    "reliability": 0.97,
+    "family": "抢先",
+    "start_trigger": true
+  },
+  {
+    "name": "Do Ya Breakin！",
+    "kind": "early_late_accel",
+    "style": "front",
+    "tracks": [
+      [
+        "京都",
+        3200,
+        "turf"
+      ]
+    ],
+    "reliability": 0.84
+  },
+  {
+    "name": "行动·Cacao",
+    "kind": "mid_speed",
+    "style": "front",
+    "reliability": 0.88
+  },
+  {
+    "name": "抢占先机",
+    "kind": "start",
+    "style": "front",
+    "reliability": 0.84,
+    "start_trigger": true
+  },
+  {
+    "name": "圆弧的艺术家",
+    "aliases": [
+      "圆弧艺术家"
+    ],
+    "kind": "heal",
+    "family": "弯道恢复",
+    "recovery": 0.055,
+    "strength": 1.9,
+    "reliability": 0.9
+  },
+  {
+    "name": "领跑诀窍○",
+    "kind": "green",
+    "style": "front",
+    "reliability": 1,
+    "start_trigger": true
+  },
+  {
+    "name": "直线恢复",
+    "kind": "heal",
+    "recovery": 0.015,
+    "reliability": 0.9,
+    "family": "直线回复"
+  },
+  {
+    "name": "已渐入佳境！",
+    "kind": "mid_speed",
+    "reliability": 0.85,
+    "strength": 1.7,
+    "family": "追赶速度"
+  },
+  {
+    "name": "步伐轻快",
+    "kind": "mid_speed",
+    "reliability": 0.85,
+    "family": "追赶速度"
+  },
+  {
+    "name": "毫不迷茫",
+    "kind": "early_late_accel",
+    "distance": "long",
+    "style": "front",
+    "tracks": [
+      [
+        "京都",
+        3200,
+        "turf"
+      ]
+    ],
+    "reliability": 0.86,
+    "family": "长距离终盘直线加速"
+  },
+  {
+    "name": "画龙点睛",
+    "kind": "late_speed",
+    "distance": "long",
+    "style": "front",
+    "reliability": 0.9,
+    "strength": 2.1,
+    "family": "长距离终盘速度",
+    "required": true
+  },
+  {
+    "name": "尾声将至",
+    "kind": "late_speed",
+    "distance": "long",
+    "style": "front",
+    "reliability": 0.87,
+    "family": "长距离终盘速度"
+  },
+  {
+    "name": "随势而动",
+    "kind": "heal",
+    "style": "front",
+    "reliability": 0.84,
+    "recovery": 0.015
+  },
+  {
+    "name": "目不斜视",
+    "kind": "heal",
+    "distance": "long",
+    "reliability": 0.91,
+    "recovery": 0.015
+  },
+  {
+    "name": "情绪提升",
+    "kind": "mid_speed",
+    "distance": "long",
+    "reliability": 0.88,
+    "strength": 1.15
+  },
+  {
+    "name": "直线能手",
+    "kind": "mid_speed",
+    "reliability": 0.84
+  },
+  {
+    "name": "先走一步！",
+    "kind": "mid_speed",
+    "reliability": 0.67,
+    "strength": 1.67,
+    "family": "身后有对手"
+  },
+  {
+    "name": "游戏到此为止！",
+    "kind": "mid_speed",
+    "reliability": 0.67,
+    "family": "身后有对手"
+  },
+  {
+    "name": "下坡能手",
+    "kind": "mid_speed",
+    "course": "京都",
+    "reliability": 0.85
+  },
+  {
+    "name": "初期能手",
+    "kind": "mid_speed",
+    "reliability": 0.9
+  },
+  {
+    "name": "中期能手",
+    "kind": "mid_speed",
+    "reliability": 0.91
+  },
+  {
+    "name": "背负信念",
+    "kind": "late_speed",
+    "reliability": 0.91
+  }
+]

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "id": "kyoto-3200-kitasan-front",
+  "scenario": "larc",
+  "character": "北部玄驹",
+  "costume": "满愿终舞花",
+  "style": "front",
+  "race": {
+    "id": "kyoto-3200",
+    "name": "天王奖（春）",
+    "course": "京都",
+    "meters": 3200,
+    "surface": "turf",
+    "turn": "顺·外",
+    "season": "春",
+    "weather": "",
+    "ground": "",
+    "source": "https://wiki.biligame.com/umamusume/简/天王奖（春）",
+    "aliases": [
+      "天皇赏春",
+      "天王奖春",
+      "春天皇"
+    ],
+    "stamina_adjustment": 145
+  },
+  "targets": {
+    "speed": 1550,
+    "stamina": 1300,
+    "power": 1150,
+    "guts": 800,
+    "wisdom": 1100
+  },
+  "target_basis": "京都草地3200米领跑的凯旋门剧本规划值。耐力1300是尚未确认取得可靠回复时的保守规划；路况、技能、适性和实际比赛都会影响需要的耐力。五维不是硬门槛。",
+  "sources": [
+    "https://wiki.biligame.com/umamusume/简/天王奖（春）",
+    "https://gametora.com/umamusume/characters/106803-kitasan-black",
+    "https://wiki.biligame.com/umamusume/简中技能速查表",
+    "https://gametora.com/umamusume/supports/30173-sounds-of-earth",
+    "https://game.bilibili.com/tool/pd/"
+  ],
+  "skills": [
+    {
+      "name": "磐石之势",
+      "kind": "start",
+      "style": "front",
+      "requires_start_count": 3,
+      "trigger_code": "activate_count_start>=3",
+      "trigger_note": "已有三个其他序盘技能发动；不能把自身计入",
+      "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
+    },
+    {
+      "name": "打基础",
+      "kind": "start",
+      "style": "front",
+      "requires_start_count": 3,
+      "trigger_code": "activate_count_start>=3",
+      "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
+    },
+    {
+      "name": "顺时针○",
+      "kind": "green",
+      "turn": "顺",
+      "start_trigger": true,
+      "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
+    },
+    {
+      "name": "领跑诀窍○",
+      "kind": "green",
+      "style": "front",
+      "start_trigger": true,
+      "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
+    },
+    {
+      "name": "抢先",
+      "kind": "start",
+      "style": "front",
+      "start_trigger": true,
+      "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
+    },
+    {
+      "name": "坚定一心",
+      "kind": "early_late_accel",
+      "style": "front",
+      "distance": "long",
+      "tracks": [
+        [
+          "京都",
+          3200,
+          "turf"
+        ]
+      ],
+      "trigger_note": "最后冲刺阶段直道，处于前列；京都3200终盘起点是直道。",
+      "source": "https://gametora.com/umamusume/characters/106803-kitasan-black"
+    },
+    {
+      "name": "画龙点睛",
+      "kind": "late_speed",
+      "style": "front",
+      "distance": "long",
+      "trigger_note": "末期起点且余力足时的当前速度；不算成纯加速。",
+      "source": "https://gametora.com/umamusume/characters/106803-kitasan-black"
+    },
+    {
+      "name": "喘口气",
+      "kind": "heal",
+      "distance": "long",
+      "trigger_note": "只有结算技能栏实际可买时才纳入。",
+      "source": "https://gametora.com/umamusume/supports/30173-sounds-of-earth"
+    }
+  ],
+  "events": [
+    {
+      "titles": [
+        "你是速度精确的行板"
+      ],
+      "options": [
+        "呃，这……？",
+        "呃这",
+        "呃，这……?"
+      ],
+      "cards": [
+        "大地与我们的合奏"
+      ],
+      "label": "保留金回「喘口气」分支",
+      "source": "https://gametora.com/umamusume/supports/30173-sounds-of-earth"
+    },
+    {
+      "titles": [
+        "从高十五度恢复原位但是",
+        "从高十五度恢复原位 但是一"
+      ],
+      "options": [
+        "说起来，我也有一首很在意的曲子"
+      ],
+      "cards": [
+        "大地与我们的合奏"
+      ],
+      "label": "继续万籁争鸣事件链",
+      "source": "https://gametora.com/umamusume/supports/30173-sounds-of-earth"
+    },
+    {
+      "titles": [
+        "聚光灯聚焦于你"
+      ],
+      "options": [
+        "我会让你永远闪耀！"
+      ],
+      "label": "选择速度分支",
+      "source": "https://gametora.com/umamusume/characters/106803-kitasan-black"
+    }
+  ]
+}

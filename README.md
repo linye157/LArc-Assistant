@@ -1,0 +1,50 @@
+# 凯旋门养成助手
+
+Windows 上运行的《闪耀！优俊少女》简中服局内助手，目前覆盖「逐星之旅 凯旋门计划」。你在游戏中选角色、继承、六张协助卡并开局；助手从育成主界面接手，读取本局编成和数值。成品赛事只影响五维目标、训练权重、事件与技能取舍，局内仍参加剧本规定的赛事。
+
+## 开始或继续
+
+1. 启动雷电 9，在游戏里手动进入凯旋门育成主界面。双击 `start.cmd`。首次启动需要带 Tk 的 Python 3.11/3.12，启动脚本会创建虚拟环境并安装依赖。
+2. 在「成品赛事与技能」选择中山大奖赛、凯旋门奖、天王奖（春）等预设。其他赛事可以按名字搜索 BWIKI；查不到或活动有不同赛况时，点「自定义或调整条件」，输入赛场、米数、草地/泥地、方向、季节、天气和场地状态。未指定的条件不会用于启用对应技能。
+3. 在「局内养成」选择目标跑法和失败率上限。默认用「ADB 后台」；只有一个在线雷电实例时可以直接连接，多个实例时请先点「查找设备」并选中要用的那个。如果找不到 ADB，可点「选择 adb.exe」并选雷电安装目录中的同名文件，或设置环境变量 `LARC_ADB`。
+4. 「核对本局」先显示实际角色、六张协助卡、当前回合五维和训练目标，不消耗回合。需要检查取舍时点「预览回合」；要推进可用「执行一回合」或「连续养成」。暂停后点「续跑」。都可以用按钮或 **F8** 停止。
+
+续跑会核对赛事完整条件、目标跑法、设备、局内编成和回合。停在已识别的中间页面时，也会核对保存的截图。若界面已由你手动改变且无法核实，可回育成主界面重新读取。新开的游戏用「连续养成」创建新记录；本局已结算时不要续跑。默认记录位置是 `verification/sessions/`，每次暂停或完成后可读取对应目录的 `career-decisions.json`。
+
+ADB 通过 Android 截图、触屏点击和滑动操作，不占用 Windows 鼠标，不要求雷电处于前台。它不读取客户端进程内存，也不需要 root。雷电需保持运行，且不应在同一实例里同时手动点击。标定不一致会暂停；「窗口前台」是明确选择后的备用模式，会用 Windows 鼠标。本机雷电 9 实测在助手窗口处于前台时，ADB 成功关闭了游戏菜单，Windows 前台和光标均未变化；尚未用新版后台模式跑完一整局。单帧 ADB 截图实测通常约 0.6 秒，总耗时还取决于动画、OCR 和训练选项数量。已核实的转场帧会传给下一步复用，避免同一画面立即截两次；涉及训练提交时仍复读。
+
+## 先备赛，再低输出运行
+
+在项目聊天里调用 `$larc-race-prep`，提供赛事、完整角色服装名和跑法。Agent 先查吗哩吗哩工具箱、BWIKI 赛事和简中技能速查表，再把可核实的内容写成 `data/profiles/*.json`。方案包含赛况、五维规划值、技能适用条件、已核实选项的事件和来源；队伍仍以你在游戏里选择的实际编成为准。像 `activate_count_start>=3` 这样的已支持表达式会换成程序的约束，未知表达式只留作人工参考。不存在任意表达式执行。
+
+```powershell
+.venv/Scripts/python.exe -m arc_assistant.live --check-profile data/profiles/kyoto-3200-kitasan-front.json
+.venv/Scripts/python.exe -m arc_assistant.live --profile data/profiles/kyoto-3200-kitasan-front.json --inspect
+.venv/Scripts/python.exe -m arc_assistant.live --profile data/profiles/kyoto-3200-kitasan-front.json --quiet --seconds 3600 --output verification/spring-new
+```
+
+也可在界面的「已备赛方案」里选示例或导入本地 JSON。续跑沿用同一个方案文件及版本并加 `--resume`；角色、跑法或方案不一致时暂停。常驻程序专注于截图、识别和执行，运行时不连 Wiki、不调用 AI。`--quiet` 只打印升回合、暂停和结算，详细记录仍保存在 `decisions.jsonl`，查进度时读一份 `progress.json` 即可。现在默认不保留完整截图；续跑用小尺寸画面指纹，调试才加 `--screenshots`。项目 `verification/` 下的资料只留本机。
+
+## 策略与数据
+
+- 训练读取五项效果、失败率以及当前体力、群星赛和适应点等。评分会根据成品缺口和剩余回合调整，同一项超过成品目标的收益降权。海外适性为接下来的两场关键赛预留必需点数。
+- 平时保留技能点，已知适配技能的启发可作为事件收益。结算前扫描技能栏，用实机折后价在预算内做整组选购。先过滤与跑法、距离、赛道或条件不匹配的技能；同一技能系列避免重复购买。提交前校验价格、剩余点数和确认框中的名字。技能目录见 `data/skills.json`；新技能、复杂进化选择和未标定事件可能需要手动处理。
+- 成品属性目标是估算，不等于保证获胜。当前用于回放的是 `verification/live/career-decisions.json`，包含上一局 67 回合主行动、21 回合的完整训练候选、实际技能开销和最终结算：特别周 UF7，27,527 分。早期仅有历史日志的条目标注证据级别。可用这些候选回放比较新旧排序；换了实际行动后的后续收益和随机事件不能从同一份日志推算出来。
+
+命令行可先验证读取与目标匹配：
+
+```powershell
+.venv\Scripts\python.exe -m arc_assistant --demo --race 天王奖春
+.venv\Scripts\python.exe -m arc_assistant.live --inspect --race 天王奖春 --style late
+.venv\Scripts\python.exe -m arc_assistant.live --race 中山大奖赛 --until-turn 35
+.venv\Scripts\python.exe -m arc_assistant.live --resume --race 中山大奖赛
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+命令行默认记录在 `verification/next-live/`。自定义目标可用 `--race-json`，字段参考 `data/races.json`，其中 `surface` 为 `turf` 或 `dirt`。窗口模式需显式传 `--backend window`。两种入口共用读数、决策、购技和续跑核验。
+
+## 标定与数据来源
+
+`data/layout.json` 保存简中雷电 9 竖屏标定。默认 Android 画面使用整帧并按标定尺寸缩放，前台窗口模式可另设画面边界。遇到不能识别的页面，先「识别画面」或保存截图，再用「界面标定」为相应页面录制两处稳定锚点、按钮及读数范围；不要用角色或动画画面当唯一锚点。项目内 `data/layout.rules.example.json` 提供流程、事件和技能格式示例。
+
+赛事预设及来源见 `data/races.json`。在线查询使用 BWIKI 简中比赛模块，赛场、距离、草地/泥地和方向可自动带入；活动的临时天气、路况未给出时请按比赛公告设置。技能折后价格与可买清单来自本局实际界面，不使用 Wiki 的标价替代。
