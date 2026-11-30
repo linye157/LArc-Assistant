@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--until-turn", type=int, default=68, help="到达此回合后停止，不提交该回合")
     parser.add_argument("--seconds", type=int, default=300)
     parser.add_argument("--resume", action="store_true", help="核对并恢复该目录中上次暂停的养成")
+    parser.add_argument("--refresh-profile", action="store_true", help="续跑时更新同一方案的技能和事件资料；须保持赛事、跑法与五维目标")
     parser.add_argument("--output", type=Path, default=ROOT / "verification" / "next-live")
     args = parser.parse_args()
     if args.seconds <= 0 or not 1 <= args.until_turn <= 68:
@@ -42,6 +43,8 @@ def main():
             print(f"已校验 {check.identity} · {check.character} · {check.race.description} · {STYLE[check.style]}")
             print(f"五维目标：{check.targets}；技能 {len(check.skills)}；事件 {len(check.events)}")
             return 0
+        if args.refresh_profile and not (args.resume and args.profile):
+            parser.error("--refresh-profile 必须与 --resume 和 --profile 一起使用")
         if args.profile and (args.race or args.race_json or args.style):
             parser.error("--profile 已包含赛事和跑法，不能同时传 --race、--race-json 或 --style")
         profile = load_profile(args.profile) if args.profile else None
@@ -98,7 +101,8 @@ def main():
     session = Session(runner, style, args.output / "current.json", profile=profile, screenshots=args.screenshots)
     try:
         window.bring_to_front()
-        session.prepare(resume=args.resume, track=not (args.inspect or args.preview))
+        session.prepare(resume=args.resume, track=not (args.inspect or args.preview),
+                        refresh_profile=args.refresh_profile)
         if args.preview:
             runner.preview()
         elif not args.inspect:

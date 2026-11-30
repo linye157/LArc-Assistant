@@ -199,6 +199,8 @@ class Plan:
     grades: tuple
     skills: tuple
     notes: tuple = ()
+    training_bias: dict = field(default_factory=dict)
+    evolutions: dict = field(default_factory=dict)
 
     @property
     def ready(self):
@@ -334,11 +336,12 @@ def next_race(turn, scenario):
 
 def _progress_weight(key, state, plan, mandatory):
     i = STATS.index(key)
+    weight = WEIGHTS[i] * plan.training_bias.get(key, 1)
     target = plan.targets[key]
     progress = state.stats[key] / max(target, 1)
     expected = 0.18 + state.turn / 67 * 0.82
     if progress >= 1:
-        return WEIGHTS[i] * 0.11
+        return weight * 0.11
     boost = min(0.60, max(-0.24, (expected - progress) * 1.6))
     if key == "stamina" and (target >= 1000 or mandatory and mandatory["turn"] - state.turn < 4):
         boost += 0.24 if progress < expected else 0
@@ -347,7 +350,7 @@ def _progress_weight(key, state, plan, mandatory):
         boost += min(.65, max(0., (expected - progress) * 2.2))
     if mandatory and mandatory["turn"] - state.turn <= 3 and key in {"speed", "power"}:
         boost += 0.15
-    return WEIGHTS[i] * (1 + boost)
+    return weight * (1 + boost)
 
 
 def upgrade_value(action, state, scenario):

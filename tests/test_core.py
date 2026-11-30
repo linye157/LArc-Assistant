@@ -9,7 +9,7 @@ from unittest.mock import patch
 from arc_assistant.android import AndroidWindow, devices
 from arc_assistant.career import Career, career_plan
 from arc_assistant.data import DATA, STATS, Race, write_json, load_races, parse_wiki_module, parse_wiki_races, race_matches, read_json
-from arc_assistant.events import select_event_effect
+from arc_assistant.events import select_event_effect, validate_event_sections
 from arc_assistant.export_run import history
 from arc_assistant.planner import (Action, State, make_plans, recommend_skills,
                                    fits_skill, score_actions, upgrade_value)
@@ -43,6 +43,21 @@ class PolicyTest(unittest.TestCase):
         plan = make_plans(data, self.long, self.scenario)[0]
         self.assertEqual(len(plan.deck), 3)
         self.assertFalse(plan.ready)
+
+    def test_masters_profile_increases_speed_priority_without_changing_other_profiles(self):
+        from dataclasses import replace
+
+        profile = load_profile(DATA / "profiles" / "kyoto-3200-masters2-satono-late.json")
+        self.assertEqual((profile.race.meters, profile.race.turn, profile.race.weather, profile.race.ground),
+                         (3200, "顺·外", "晴", "良"))
+        career = Career(profile.scenario, profile.character, profile.costume, (), profile.style)
+        initial = career_plan(career, profile.race, self.scenario)
+        tuned = profile.apply(career, initial, {})
+        neutral = replace(tuned, training_bias={})
+        self.assertEqual(initial.training_bias, {})
+        actions = [Action("speed", "train", "速度", {"speed": 20}, failure=0, energy=-20)]
+        self.assertGreater(score_actions(self.state, actions, tuned, self.scenario)[0][0],
+                           score_actions(self.state, actions, neutral, self.scenario)[0][0])
 
     def test_distinct_event_conditions(self):
         snow = race_matches("中山2500雪")[0]
@@ -109,6 +124,16 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(choice, 2)
         with self.assertRaisesRegex(ReadError, "分支"):
             select_event_effect(["耐力+10", "分歧1 体力-10"], self.state, self.plan, self.scenario, self.long)
+
+    def test_three_distinct_event_options_are_compared_and_incomplete_effects_pause(self):
+        sections = [("第一个", "速度+5"), ("第二个", "速度+15"), ("第三个", "速度+80")]
+        self.assertEqual(validate_event_sections(sections, 3), sections)
+        self.assertEqual(select_event_effect([e for _, e in sections], self.state, self.plan,
+                                             self.scenario, self.long), 3)
+        for partial in (sections[:2], [sections[0], sections[0], sections[2]],
+                        [*sections[:2], ("第三个", " ")]):
+            with self.assertRaisesRegex(ReadError, "3 组"):
+                validate_event_sections(partial, 3)
 
     def test_event_uses_conservative_value_when_numeric_branches_are_complete(self):
         effects = ["分歧1 速度+45 分歧2 速度+1", "速度+10"]
@@ -436,6 +461,23 @@ class RunnerTest(unittest.TestCase):
             runner._race(window.capture(), "race")
         self.assertFalse(window.actions)
 
+    def test_debut_fallback_confirms_exact_narrow_banner_name(self):
+        runner, window, _ = self.runner()
+        runner._race_open = {"turn": 12, "name": "出道战", "aliases": ["初级新人战"]}
+        runner._race_selected = True
+        narrow = [.6, .22, .8, .29]
+        runner.vision.pages["race"] = {"fields": {"selected_name": [0, 0, 1, 1],
+                                                   "debut_selected_name": narrow}}
+        runner.vision.fields = lambda *a: {"selected_name": [Hit("初级新人战 KYOTO", .99, (0, 0))]}
+        runner.vision.text = Vision.text
+        runner.vision.ocr = type("RaceOCR", (), {"scan": lambda _, im, box: [
+            Hit("初级新人战" if box == narrow else "其他赛事", .99, (0, 0))]})()
+        runner._take = lambda *a, **kw: (window.capture(), "race")
+        runner._click = lambda im, page, target, **kw: window.actions.append(target)
+        runner._expect_next = lambda *a, **kw: None
+        runner._race(window.capture(), "race")
+        self.assertEqual(window.actions, ["enter"])
+
     def test_aptitude_upgrade_waits_for_the_correct_result(self):
         for level, expected in ((2, {"flow_apt_reward"}), (3, {"aptitude"})):
             with self.subTest(level=level):
@@ -526,6 +568,102 @@ class AndroidAndResumeTest(unittest.TestCase):
         self.assertFalse(fits_skill(skill, race_matches("天王奖春")[0], "late"))
         self.assertFalse(fits_skill(skill, race, "front"))
         self.assertTrue(fits_skill({"turn": "顺"}, race_matches("天王奖春")[0], "late"))
+
+    def test_explicit_profile_refresh_preserves_same_career_checkpoint(self):
+        from dataclasses import asdict
+        from arc_assistant.session import screen_signature
+
+        profile = load_profile(DATA / "profiles" / "kyoto-3200-satono-late.json")
+        window = TestWindow()
+        window.identity, window.screen = "emulator-test", "event"
+        seen = []
+        runner = Runner(window, TestVision(), read_json(DATA / "larc.json"), None, profile.race,
+                        lambda: False, lambda tag, value: seen.append((tag, value)))
+        career = Career(profile.scenario, profile.character, profile.costume, (), profile.style)
+        original_profile = profile.id + ":old"
+        with TemporaryDirectory() as directory:
+            manifest = Path(directory) / "current.json"
+            checkpoint = {"id": "old", "page": "event", "status": "paused", "device": window.identity,
+                          "style": profile.style, "profile": original_profile, "targets": profile.targets,
+                          "evolutions": profile.evolutions,
+                          "race": asdict(profile.race), "career": asdict(career),
+                          "signature": screen_signature(window.capture()),
+                          "state": asdict(runner.vision.home(window.capture(), "home")),
+                          "runtime": {"_pending_turn": 7}}
+            write_json(manifest, checkpoint)
+            with self.assertRaisesRegex(ReadError, "续跑方案与断点不同"):
+                Session(runner, profile.style, manifest, profile=profile).prepare(resume=True)
+            session = Session(runner, profile.style, manifest, profile=profile)
+            self.assertEqual(session.prepare(resume=True, refresh_profile=True), "event")
+            self.assertEqual(session.directory, Path(directory) / "old")
+            self.assertEqual(runner._pending_turn, 7)
+            session_record = next(data for tag, data in seen if tag == "session")
+            self.assertEqual(session_record["previous_profile"], original_profile)
+            checkpoint["runtime"]["_skill_batch"] = {"remaining": 100}
+            write_json(manifest, checkpoint)
+            with self.assertRaisesRegex(ReadError, "续跑方案与断点不同"):
+                Session(runner, profile.style, manifest, profile=profile).prepare(resume=True, refresh_profile=True)
+        self.assertFalse(window.actions)
+
+    def test_deck_identity_accepts_confirmed_card_ocr_alias_only_for_its_exact_title(self):
+        from arc_assistant.session import deck_signature
+
+        card = {"name": "万籁争鸣", "title": "大地与我们的合奏", "level": 50, "source": "borrow"}
+        def signature(**overrides):
+            return deck_signature(Career("larc", "里见光钻", "示例服装", ({**card, **overrides},), "late"))
+
+        self.assertEqual(signature(), signature(name="万赖筝鸣"))
+        self.assertNotEqual(signature(), signature(name="万赖筝鸣", title="其他协助卡"))
+        self.assertNotEqual(signature(), signature(name="万赖筝鸣", source="own"))
+        self.assertNotEqual(signature(), signature(name="其他角色"))
+
+    def test_skill_draft_recovery_requires_a_consistent_balance_sequence(self):
+        import json
+        runner = Runner(TestWindow(), TestVision(), {}, None, load_races()[0], lambda: False, lambda *a: None)
+        runner.state = State(67, dict.fromkeys(STATS, 1000), 60)
+        with TemporaryDirectory() as directory:
+            session = Session(runner, "late", Path(directory) / "current.json")
+            session.directory = Path(directory)
+            rows = [{"type": "skill_plan", "data": {"points": 100, "selected": [
+                {"name": "测试技能", "cost": 30}]}}, {"type": "decision", "data": {
+                "kind": "skill_selection", "skill": "测试技能", "cost": 30, "points_after": 70}}]
+            journal = session.directory / "decisions.jsonl"
+            def write_rows():
+                journal.write_text("\n".join(json.dumps({**row, "observed_turn": 67}) for row in rows),
+                                   encoding="utf-8")
+            write_rows()
+            self.assertEqual(session._recover_skill_draft()["picked"], ["测试技能"])
+            rows[1]["data"]["points_after"] = 71
+            write_rows()
+            self.assertIsNone(session._recover_skill_draft())
+
+    def test_newly_calibrated_event_requires_matching_pending_action_and_frame(self):
+        from dataclasses import asdict
+        from arc_assistant.session import screen_signature
+
+        profile = load_profile(DATA / "profiles" / "kyoto-3200-satono-late.json")
+        scenario = read_json(DATA / "larc.json")
+        window = TestWindow()
+        window.identity, window.screen = "emulator-test", "event"
+        vision = TestVision()
+        vision.identify = lambda im: "event_3"
+        runner = Runner(window, vision, scenario, None, profile.race, lambda: False, lambda *a: None)
+        career = Career(profile.scenario, profile.character, profile.costume, (), profile.style)
+        frame = window.capture()
+        state = vision.home(frame, "home")
+        with TemporaryDirectory() as directory:
+            manifest = Path(directory) / "current.json"
+            saved = {"id": "old", "page": None, "status": "paused", "device": window.identity,
+                     "style": profile.style, "profile": profile.identity, "targets": profile.targets,
+                     "race": asdict(profile.race), "career": asdict(career), "state": asdict(state),
+                     "runtime": {"_pending_turn": state.turn}, "signature": screen_signature(frame)}
+            write_json(manifest, saved)
+            self.assertEqual(Session(runner, profile.style, manifest, profile=profile).prepare(resume=True), "event_3")
+            for incorrect in ({"runtime": {}}, {"signature": screen_signature(Image.new("RGB", frame.size, "black"))}):
+                write_json(manifest, {**saved, **incorrect})
+                with self.assertRaisesRegex(ReadError, "中断画面和当前页面不一致"):
+                    Session(runner, profile.style, manifest, profile=profile).prepare(resume=True)
+        self.assertFalse(window.actions)
 
     def test_mid_flow_resume_refuses_a_different_image(self):
         window = TestWindow()

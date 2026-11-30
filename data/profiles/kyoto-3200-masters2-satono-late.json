@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "id": "kyoto-3200-masters2-satono-late",
+  "scenario": "larc",
+  "character": "里见光钻",
+  "costume": "当红之星·荣兴之翠",
+  "style": "late",
+  "race": {
+    "id": "kyoto-3200",
+    "name": "天王奖（春）",
+    "course": "京都",
+    "meters": 3200,
+    "surface": "turf",
+    "turn": "顺·外",
+    "season": "春",
+    "weather": "晴",
+    "ground": "良",
+    "source": "https://wiki.biligame.com/umamusume/简/天王奖（春）",
+    "aliases": [
+      "天皇赏春",
+      "天王奖春",
+      "春天皇"
+    ],
+    "stamina_adjustment": 145
+  },
+  "targets": {
+    "speed": 1590,
+    "stamina": 1300,
+    "power": 1100,
+    "guts": 790,
+    "wisdom": 1050
+  },
+  "target_basis": "Masters Challenge Lv.2：17人、京都草地3200米、顺·外、春、晴、良。速度目标设在剧本基础速度上限附近，提高速度训练权重并降低力量收益权重。耐力保留1300规划，不把有名次条件的回体当必发；结算优先无我之境，若有实机启发则为受阻时的备用冲刺加速预留技能点。不视作获胜门槛。",
+  "sources": [
+    "https://wiki.biligame.com/umamusume/简/天王奖（春）",
+    "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻",
+    "https://wiki.biligame.com/umamusume/简/浑然忘我",
+    "https://wiki.biligame.com/umamusume/简中技能速查表",
+    "https://gametora.com/umamusume/supports/30173-sounds-of-earth",
+    "https://game.bilibili.com/tool/pd/",
+    "https://wiki.biligame.com/umamusume/剧本“凯旋杯”简介",
+    "https://wiki.biligame.com/umamusume/简/无我之境",
+    "https://wiki.biligame.com/umamusume/简/回避失速优俊少女",
+    "https://wiki.biligame.com/umamusume/简/顺时针○",
+    "https://wiki.biligame.com/umamusume/简/春季优俊少女○"
+  ],
+  "skills": [
+    {
+      "name": "浑然忘我",
+      "kind": "early_late_accel",
+      "style": "late",
+      "distance": "long",
+      "required": true,
+      "reliability": 0.82,
+      "energy_cost": 0.02,
+      "trigger_note": "distance_type==4 &running_style==3 &is_lastspurt==1 &order_rate>=40。只在实际开始冲刺且满足名次条件时可发，不是固定在终盘第一帧。耐力600且具备至少两个长距离技能时核对进化「无我之境」，加速度相同、体力消耗从2%降为0.5%。",
+      "source": "https://wiki.biligame.com/umamusume/简/浑然忘我",
+      "family": "satono-long-spurt"
+    },
+    {
+      "name": "不顾一切",
+      "kind": "early_late_accel",
+      "style": "late",
+      "distance": "long",
+      "reliability": 0.82,
+      "energy_cost": 0.02,
+      "trigger_note": "浑然忘我的下位技能；最终冲刺时排名百分比至少40%，同时消耗2%体力。",
+      "source": "https://wiki.biligame.com/umamusume/简/浑然忘我",
+      "family": "satono-long-spurt"
+    },
+    {
+      "name": "掠夺体力",
+      "kind": "heal",
+      "distance": "long",
+      "recovery": 0.035,
+      "reliability": 0.65,
+      "family": "satono-stamina-eater",
+      "trigger_note": "长距离中盘随机位置且名次第5及之后，恢复3.5%体力；判断进化「长夜终有破晓时！」时核对速度800、三个速度技能或指定大扫除事件条件。",
+      "source": "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻"
+    },
+    {
+      "name": "吞噬体力",
+      "kind": "heal",
+      "distance": "long",
+      "recovery": 0.015,
+      "reliability": 0.65,
+      "strength": 0.52,
+      "family": "satono-stamina-eater",
+      "trigger_note": "掠夺体力的下位；长距离中盘随机位置且排名第5及之后。",
+      "source": "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻"
+    },
+    {
+      "name": "锐利脚步",
+      "kind": "late_speed",
+      "style": "late",
+      "reliability": 0.62,
+      "trigger_note": "最终直线且距离领跑者10米内，当前不是第一名，提供速度。",
+      "source": "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻"
+    },
+    {
+      "name": "回避失速优俊少女",
+      "kind": "early_late_accel",
+      "distance": "long",
+      "style": "late",
+      "required": true,
+      "reliability": 0.42,
+      "strength": 0.55,
+      "family": "blocked-spurt",
+      "trigger_note": "infront_near_lane_time>=1 &is_lastspurt==1 &hp_per>=1。冲刺中被挡达到条件方有加速；可能延后或不发，仅作备用。只在本局技能栏实际可买时预留。",
+      "source": "https://wiki.biligame.com/umamusume/简/回避失速优俊少女"
+    },
+    {
+      "name": "不停步的女孩",
+      "kind": "early_late_accel",
+      "distance": "long",
+      "style": "late",
+      "required": true,
+      "reliability": 0.42,
+      "strength": 1,
+      "family": "blocked-spurt",
+      "trigger_note": "infront_near_lane_time>=1 &is_lastspurt==1 &hp_per>=1。冲刺中被挡达到条件方有加速；可能延后或不发，仅作备用。只在本局技能栏实际可买时预留。",
+      "source": "https://wiki.biligame.com/umamusume/简/回避失速优俊少女"
+    },
+    {
+      "name": "顺时针○",
+      "kind": "green",
+      "reliability": 1,
+      "strength": 1.65,
+      "start_trigger": true,
+      "trigger_note": "赛况吻合，全程被动速度 +40。",
+      "source": "https://wiki.biligame.com/umamusume/简/顺时针○",
+      "turn": "顺"
+    },
+    {
+      "name": "春季优俊少女○",
+      "kind": "green",
+      "reliability": 1,
+      "strength": 1.65,
+      "start_trigger": true,
+      "trigger_note": "赛况吻合，全程被动速度 +40。",
+      "source": "https://wiki.biligame.com/umamusume/简/春季优俊少女○",
+      "season": "春"
+    }
+  ],
+  "events": [
+    {
+      "titles": [
+        "比赛胜利！"
+      ],
+      "options": [
+        "你跑得太棒了！"
+      ],
+      "label": "实机已核对：体力固定 -15，获得赛事级别对应属性，随机技能概率不作规划",
+      "source": "https://wiki.biligame.com/umamusume/里见光钻/レース勝利"
+    },
+    {
+      "titles": [
+        "赛事入围"
+      ],
+      "options": [
+        "你已经做得很好了"
+      ],
+      "label": "选分支较稳定的鼓励选项；简中选项文字和效果分支经实机核对",
+      "source": "https://wiki.biligame.com/umamusume/里见光钻/レース入着"
+    },
+    {
+      "titles": [
+        "美妙的♪练习好天气",
+        "美妙的卜练习好天气"
+      ],
+      "options": [
+        "快乐练习是最重要的"
+      ],
+      "cards": [
+        "全身心的感谢"
+      ],
+      "label": "美妙姿势友情槽 +5、获得「善于练习○」；开局优先减少后续训练的失败风险（选项文字与效果经简中实机确认）",
+      "source": "https://wiki.biligame.com/umamusume/简/【全身心的感谢】美妙姿势"
+    },
+    {
+      "titles": [
+        "你是速度精确的行板"
+      ],
+      "options": [
+        "呃，这……？",
+        "呃这",
+        "呢，这",
+        "呃，这……?"
+      ],
+      "cards": [
+        "大地与我们的合奏"
+      ],
+      "label": "保留金回「喘口气」分支",
+      "source": "https://gametora.com/umamusume/supports/30173-sounds-of-earth"
+    },
+    {
+      "titles": [
+        "从高十五度恢复原位但是",
+        "从高十五度恢复原位 但是一"
+      ],
+      "options": [
+        "说起来，我也有一首很在意的曲子"
+      ],
+      "cards": [
+        "大地与我们的合奏"
+      ],
+      "label": "继续万籁争鸣事件链",
+      "source": "https://gametora.com/umamusume/supports/30173-sounds-of-earth"
+    },
+    {
+      "titles": [
+        "With"
+      ],
+      "options": [
+        "我的目标是神鹰"
+      ],
+      "cards": [
+        "志向远大，展翅高飞"
+      ],
+      "label": "以同编成神鹰分支争取适用长距离的中盘速度启发",
+      "source": "https://wiki.biligame.com/umamusume/剧本“凯旋杯”简介"
+    },
+    {
+      "titles": [
+        "追加的自主训练"
+      ],
+      "options": [
+        "这份热情还是留到明天吧"
+      ],
+      "label": "体力 +5，保留后续训练体力；与额外训练分支相比少消耗10体力",
+      "source": "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻"
+    },
+    {
+      "titles": [
+        "攀登憧憬之人所在的高峰"
+      ],
+      "options": [
+        "卡路里超标了哦"
+      ],
+      "label": "简中实机核对：体力 +10、技能点数 +5；避开另一分支可能损失速度的结果",
+      "source": "https://wiki.biligame.com/umamusume/里见光钻/憧れの人の待つ高みへ"
+    },
+    {
+      "titles": [
+        "飞往世界"
+      ],
+      "options": [
+        "我深刻体会到了充分准备的重要性"
+      ],
+      "cards": [
+        "志向远大，展翅高飞"
+      ],
+      "label": "选择有回体和速度、耐力收益的分支，避免购买不适配居中的「将军」；以简中实机效果为准",
+      "source": "https://wiki.biligame.com/umamusume/简/【志向远大，展翅高飞】神鹰"
+    },
+    {
+      "titles": [
+        "心动跑鞋"
+      ],
+      "cards": [
+        "全身心的感谢"
+      ],
+      "source": "https://wiki.biligame.com/umamusume/简/【全身心的感谢】美妙姿势",
+      "outcomes": {
+        "便于快速奔跑的轻巧跑鞋": "美妙姿势的友情槽+5 速度+5 技能点数+10",
+        "沉重但有利于训练的跑鞋": "美妙姿势的友情槽+5 体力-10 耐力+5 技能点数+20"
+      }
+    },
+    {
+      "titles": [
+        "回忆的四叶草"
+      ],
+      "cards": [
+        "全身心的感谢"
+      ],
+      "source": "https://wiki.biligame.com/umamusume/简/【全身心的感谢】美妙姿势",
+      "outcomes": {
+        "最终弯道": "美妙姿势的友情槽+7 弯道能手 启发等级+1",
+        "最终直道": "美妙姿势的友情槽+7 毅力+15"
+      }
+    },
+    {
+      "titles": [
+        "贴心关怀也包在我身上♪"
+      ],
+      "cards": [
+        "一颗安心糖"
+      ],
+      "source": "https://wiki.biligame.com/umamusume/简/【一颗安心糖】超级溪流",
+      "outcomes": {
+        "继续为她送上加油声": "超级溪流的友情槽+7 深呼吸 启发等级+1",
+        "把饮料递给她": "超级溪流的友情槽+7 体力+10 耐力+5"
+      }
+    }
+  ],
+  "training_bias": {
+    "speed": 1.48,
+    "stamina": 1.02,
+    "power": 0.85,
+    "guts": 0.9,
+    "wisdom": 0.96
+  },
+  "evolutions": [
+    {
+      "base": "浑然忘我",
+      "name": "无我之境",
+      "source": "https://wiki.biligame.com/umamusume/简/无我之境"
+    },
+    {
+      "base": "掠夺体力",
+      "name": "长夜终有破晓时！",
+      "source": "https://wiki.biligame.com/umamusume/简/【当红之星·荣兴之翠】里见光钻"
+    }
+  ]
+}

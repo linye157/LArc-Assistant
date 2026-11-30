@@ -6,7 +6,9 @@ from PIL import ImageChops, ImageStat
 from dataclasses import asdict
 
 from .data import STATS, STYLE, normalized
-from .events import event_sections, read_event_effects, select_event_effect
+from .events import effect_signature, event_sections, select_event_effect, validate_event_sections
+from .evolutions import (EVOLUTION_CONFIRM, EVOLUTION_SELECT, enabled_evolution_submit,
+                         evolution_pairs, read_evolution_rows)
 from .planner import Action, fits_skill, next_race, recommend_skills, score_actions, upgrade_value
 from .vision import HOME_PAGES, ReadError, _skill_text, pixel_box, sane_number
 
@@ -28,6 +30,8 @@ class Runner:
         self._skills_checked = None
         self._skill_purchase = None
         self._skill_batch = None
+        self._skill_draft = None
+        self._evolution_pending = None
         self._settling_skills = False
         self._learned_skills = set()
         self._flow_timeout = 3
@@ -66,6 +70,8 @@ class Runner:
                 last_error = error
             if time.monotonic() >= until:
                 self.report("frame", image)
+                if after_turn is not None:
+                    raise ReadError(f"第 {after_turn} 回合行动已提交，等待转场超时：{last_error}") from last_error
                 raise last_error
             self._wait(.17)
 
@@ -302,8 +308,15 @@ class Runner:
         else:
             ranking = score_actions(self.state, purchases, self.plan, self.scenario, self.max_failure)
         if not ranking:
-            self._aptitude_checked = self.state.turn
+            # The button can remain hidden during the upgrade animation.
+            # Refresh only the screen; send the actual back action once.
+            for _ in range(6):
+                if self._available(image, page, "back"):
+                    break
+                self._wait(.45)
+                image, _ = self._take({page})
             self._click(image, page, "back")
+            self._aptitude_checked = self.state.turn
             return
 
         _, action, reason = ranking[0]
@@ -349,8 +362,8 @@ class Runner:
         for _ in range(96):
             yield image
             self._check()
-            self.window.scroll(point, direction * 480)
-            self._wait(max(self.settle, .48))
+            self.window.scroll(point, direction * 330)
+            self._wait(max(self.settle, .85))
             new, _ = self._take({page})
             prior_list = image.crop(pixel_box(image, stable_region))
             current_list = new.crop(pixel_box(new, stable_region))
@@ -382,6 +395,13 @@ class Runner:
                 raise ReadError(f"未确认已学习{name}")
             self._learned_skills.add(name)
             self._skill_purchase = None
+        if self._skill_draft:
+            if points != self._skill_draft["remaining"]:
+                raise ReadError("当前技能点与已核实的临时勾选不一致")
+            if self._skill_draft["picked"] and not self._available(image, page, "confirm"):
+                raise ReadError("未核实技能页仍保留临时勾选")
+            self._continue_skill_draft(image, page, catalog)
+            return
         if self._available(image, page, "confirm"):
             raise ReadError("技能页已有待提交项目，请先在游戏中核对或重置，再继续结算")
         for top in self._skill_frames(image, page, 1):
@@ -398,35 +418,79 @@ class Runner:
             self._skills_checked = self.state.turn
             self._leave_skills(current, page)
             return
-        pending = {entry["name"]: entry for entry in selection}
-        remaining = points
-        for current in self._skill_frames(current, page, 1):
-            while pending:
-                offers = self.vision.visible_skills(current, page, pending)
-                if not offers:
-                    break
-                name, cost, point = offers[0]
-                if cost != pending[name]["cost"]:
-                    raise ReadError(f"{name} 折后价改变，已保留待选项目供核对")
-                self._check()
-                self.window.click(point)
-                for _ in range(3):
-                    self._wait(max(self.settle, .25))
-                    current, _ = self._take({page})
-                    balance = self._skill_balance(current, page)
-                    if balance == remaining - cost:
+        self._skill_draft = {"choices": selection, "points_before": points, "remaining": points,
+                             "picked": []}
+        self._continue_skill_draft(current, page, catalog)
+
+    def _continue_skill_draft(self, current, page, catalog):
+        draft = self._skill_draft
+        pending = {entry["name"]: entry for entry in draft["choices"] if entry["name"] not in draft["picked"]}
+        remaining = draft["remaining"]
+        for direction in (1, -1):
+            for current in self._skill_frames(current, page, direction):
+                for upgrade in draft["picked"]:
+                    base = catalog.get(upgrade, {}).get("replaces")
+                    if base in pending and self._skill_row_is_acquired(current, page, base):
+                        self.report("verified", {"kind": "skill_replaced", "base": base, "upgrade": upgrade})
+                        del pending[base]
+                        draft["choices"] = [entry for entry in draft["choices"] if entry["name"] != base]
+                while pending:
+                    offers = self.vision.visible_skills(current, page, pending)
+                    if not offers:
                         break
-                else:
-                    raise ReadError(f"无法复核勾选{name}后的技能点")
-                self.report("decision", {"kind": "skill_selection", "skill": name,
-                                         "cost": cost, "points_after": balance})
-                remaining = balance
-                pending.pop(name)
-            if not pending:
-                self._skill_batch = {"choices": selection, "points_before": points, "remaining": remaining}
-                self._click(current, page, "confirm")
-                return
-        raise ReadError("没有重新定位全部待选技能；保留已勾选项目，请核对")
+                    name, cost, point = offers[0]
+                    if cost != pending[name]["cost"]:
+                        raise ReadError(f"{name} 折后价改变，已保留待选项目供核对")
+                    verified_point = None
+                    for _ in range(3):
+                        self._wait(.37)
+                        current, _ = self._take({page})
+                        confirmed = self.vision.visible_skills(current, page, {name: pending[name]})
+                        if len(confirmed) != 1 or confirmed[0][1] != cost:
+                            continue
+                        new_point = confirmed[0][2]
+                        if max(abs(a - b) for a, b in zip(new_point, point)) <= 8:
+                            verified_point = new_point
+                            break
+                        point = new_point
+                    if verified_point is None:
+                        break  # The next scroll frame may expose the row at a stable position.
+                    self._check()
+                    self.window.click(verified_point)
+                    for _ in range(3):
+                        self._wait(max(self.settle, .25))
+                        current, _ = self._take({page})
+                        balance = self._skill_balance(current, page)
+                        if balance == remaining - cost:
+                            break
+                    else:
+                        raise ReadError(f"无法复核勾选{name}后的技能点")
+                    self.report("decision", {"kind": "skill_selection", "skill": name,
+                                             "cost": cost, "points_after": balance})
+                    remaining = balance
+                    pending.pop(name)
+                    draft["picked"].append(name)
+                    draft["remaining"] = remaining
+                if not pending:
+                    self._skill_batch = {key: draft[key] for key in ("choices", "points_before", "remaining")}
+                    self._click(current, page, "confirm")
+                    self._skill_draft = None
+                    return
+        raise ReadError("没有重新定位全部待选技能；保留已勾选项目，请核对：" + "、".join(pending))
+
+    def _skill_row_is_acquired(self, image, page, skill):
+        _, top, _, bottom = self.vision.pages[page]["regions"]["list"]
+        height = image.height
+        matches = [hit for hit in self.vision.ocr.scan(image, (.17, top, .68, bottom))
+                   if hit.confidence >= .85 and _skill_text(hit.text) == _skill_text(skill)]
+        if len(matches) != 1:
+            return False
+        title_y = matches[0].point[1] / height
+        row_top, row_bottom = title_y + .032, min(bottom, title_y + .059)
+        if row_bottom <= row_top:
+            return False
+        return any(hit.confidence >= .85 and normalized(hit.text) == "已获得"
+                   for hit in self.vision.ocr.scan(image, (.75, row_top, .867, row_bottom)))
 
     def _check_skill_bundle(self, image, page):
         wanted = {entry["name"]: {_skill_text(x) for x in (entry["name"], *entry.get("aliases", ()))}
@@ -467,6 +531,10 @@ class Runner:
             if state.turn <= self._pending_turn:
                 raise ReadError("执行后回合未推进，请检查是否有确认弹窗或动作未生效")
             self._pending_turn = None
+        # A checkpoint may observe the next home frame after an animation timeout.
+        if self._race_open and self._race_open.get("turn", state.turn) < state.turn:
+            self._race_open = None
+            self._race_selected = self._representative_race = False
         mandatory = next_race(state.turn, self.scenario)
         mandatory = mandatory if mandatory and mandatory["turn"] == state.turn else None
         apt_window = bool(mandatory and mandatory.get("required")) or state.overseas
@@ -518,6 +586,8 @@ class Runner:
         elif action.kind == "ss":
             image, page = self._take({"ss"})
             self._click(image, page, "commit", decision=decision)
+            # SS has a longer result sequence than a normal training animation.
+            self._flow_timeout = 32
         else:
             if page == "ss":
                 if self._configured(page, "tab_" + action.id):
@@ -542,9 +612,51 @@ class Runner:
                 raise ReadError("执行前复读发现训练收益或失败率变化")
             self._click(image, page, "commit_" + action.id, decision=decision)
 
+    def _evolve_skills(self, image, page):
+        approved = self.plan.evolutions
+        if not self.state or self.state.turn != 67 or not self._settling_skills or not approved:
+            raise ReadError("当前方案没有可自动确认的技能进化规则")
+        learned = {normalized(name) for name in self._learned_skills}
+        rows = read_evolution_rows(image, self.vision, page)
+        pairs = evolution_pairs(rows)
+        if any(base not in learned or name != normalized(approved.get(base, "")) for base, name in pairs):
+            raise ReadError("有进化候选不在本局已学技能和方案规则中，未提交进化")
+        if page == EVOLUTION_SELECT:
+            for i, row in enumerate(rows):
+                if not row.selected:
+                    self._check()
+                    self.window.click(row.radio)
+                    self._wait(self.settle)
+                    image, _ = self._take({page}, timeout=8)
+                    rows = read_evolution_rows(image, self.vision, page)
+                    if evolution_pairs(rows) != pairs or not all(r.selected for r in rows[:i + 1]):
+                        raise ReadError("未核实技能进化的选中状态，未提交进化")
+            if not all(row.selected for row in rows):
+                raise ReadError("有进化选项未选中，未提交进化")
+            point = enabled_evolution_submit(image, self.vision)
+            self._evolution_pending = [list(pair) for pair in pairs]
+            self._check()
+            self.window.click(point)
+            self._expect_next({EVOLUTION_CONFIRM}, timeout=12)
+            return
+        if self._evolution_pending != [list(pair) for pair in pairs]:
+            raise ReadError("进化确认页与程序已核实的选择不一致，未提交进化")
+        self._click(image, page, "next", decision={"kind": "skill_evolution",
+                    "choices": [row.name for row in rows], "verified_pairs": self._evolution_pending})
+        self._flow_timeout = 32
+        self._evolution_pending = None
+
     def _simple_page(self, image, page):
         if page in {"flow_skill_evolutions", "flow_skill_evolutions_confirm"}:
-            raise ReadError("请在游戏内核对并确认技能进化；出现进化演出或结算页后可点续跑")
+            self._evolve_skills(image, page)
+            return
+        if (page in {"flow_race_rank_2", "flow_race_rank_other"}
+                and not (self._race_open or self._representative_race)):
+            raise ReadError("名次弹窗没有对应的局内赛事，未点击")
+        if page in {"flow_final_arc_intro", "flow_final_arc_intro_gold"} and not (
+                self.state and self.state.turn == 67 and self._race_open
+                and self._race_open.get("turn") == 67 and self._race_open.get("name") == "凯旋门奖"):
+            raise ReadError("未核实最终凯旋门奖的比赛状态，未点击开场页")
         if page == "flow_end_review":
             fields = self.vision.fields(image, page)
             points = self.vision.number(image, page, "skill_points", fields)
@@ -620,6 +732,26 @@ class Runner:
         elif self.vision.identify(self.window.capture()) == page:
             raise ReadError(f"{page} 未确认界面变化，请配置后续页面或人工确认")
 
+    def _event_from_catalog(self, image, page, title, rule):
+        """Use sourced outcomes only when the visible choices are exactly the same set."""
+        region = self.vision.pages[page].get("regions", {}).get("options")
+        if not self.state or not region:
+            raise ReadError(f"待处理事件：{title}（缺少用于核对选项和效果的画面）")
+        hits = sorted((h for h in self.vision.ocr.scan(image, region) if h.confidence >= .75),
+                      key=lambda h: h.point[1])
+        outcomes = {normalized(label): (label, effect) for label, effect in rule["outcomes"].items()}
+        visible = [normalized(hit.text) for hit in hits]
+        if len(visible) != len(outcomes) or set(visible) != set(outcomes):
+            raise ReadError(f"待处理事件：{title}（实际选项与已备资料不一致）")
+        effects = [outcomes[label][1] for label in visible]
+        choice = select_event_effect(effects, self.state, self.plan, self.scenario, self.race)
+        self._click_named(image, page, (outcomes[visible[choice - 1]][0],), "options",
+                         decision={"kind": "event", "title": title, "chosen_option": choice,
+                                   "visible_options": [hit.text for hit in hits],
+                                   "option_effects": effects, "source": rule["source"]})
+        self._reject_unchanged(image, page, "事件选项尚未生效")
+        self._flow_timeout = 16 if self._race_open else 8
+
     def _event(self, image, page):
         rules = self.vision.layout.get("events", [])
         fields = self.vision.fields(image, page, ("title",))
@@ -631,6 +763,9 @@ class Runner:
                   and r.get("style", self.plan.style) == self.plan.style
                   and (not r.get("skill") or any(isinstance(skill, dict) and skill.get("name") == r["skill"]
                                                   for skill in self.plan.skills))]
+        if len(active) == 1 and "outcomes" in active[0]:
+            self._event_from_catalog(image, page, title, active[0])
+            return
         if len(active) == 1 and active[0].get("options") and "target" not in active[0] and self.state:
             region = self.vision.pages[page].get("regions", {}).get("options")
             if region and self._available(image, page, "effects"):
@@ -643,33 +778,58 @@ class Runner:
             self._click(image, page, "effects")
             details, effect_page = self._take({"inspect_event_effects", "flow_event_effects_tall"})
             regions = self.vision.pages[effect_page]["regions"]
+            expected = sum(key.startswith("choice_") for key in self.vision.pages[page]["targets"])
             fault = None
             try:
-                clipped = False
-                if bar := regions.get("scrollbar"):
-                    thumb = details.crop(pixel_box(details, bar)).convert("RGB")
+                if expected not in {2, 3}:
+                    raise ReadError("无法核对事件选项数量")
+
+                def thumb_rows(frame):
+                    if not (bar := regions.get("scrollbar")):
+                        return [], 0
+                    thumb = frame.crop(pixel_box(frame, bar)).convert("RGB")
                     rows = [y for y in range(thumb.height) if sum(
                         b-r > 9 and 55 < r < 190 and b-g > 9
                         for r,g,b in thumb.crop((0,y,thumb.width,y+1)).getdata()) >= 3]
-                    clipped = len(rows) > 15 and max(rows) - min(rows) < .92 * thumb.height
-                if not clipped:
-                    effects = read_event_effects(details, regions["effects"], self.vision.ocr)
-                else:
-                    top = event_sections(details, regions["effects"], self.vision.ocr)
-                    if len(top) != 2 or not normalized(top[0][0]) or not normalized(top[1][0]):
-                        raise ReadError("无法在列表顶部确认两个选项")
-                    x1,y1,x2,y2 = pixel_box(details, regions["effects"])
-                    self._check()
-                    self.window.scroll(((x1+x2)//2,(y1+y2)//2), -480)
-                    self._wait(max(self.settle,.45))
-                    details, effect_page = self._take({effect_page})
-                    bottom = event_sections(details, regions["effects"], self.vision.ocr)
-                    thumb = details.crop(pixel_box(details, bar)).convert("RGB")
-                    near_end = sum(b-r > 9 and 55 < r < 190 and b-g > 9
-                                   for r,g,b in thumb.crop((0,thumb.height-12,thumb.width,thumb.height)).getdata()) >= 8
-                    if not near_end or not bottom or normalized(bottom[-1][0]) != normalized(top[1][0]):
-                        raise ReadError("没有完整核对到长列表的结尾和第二个选项")
-                    effects = [top[0][1], bottom[-1][1]]
+                    return rows, thumb.height
+
+                rows, height = thumb_rows(details)
+                clipped = len(rows) > 15 and rows[-1] - rows[0] < .92 * height
+                sections = event_sections(details, regions["effects"], self.vision.ocr)
+                if clipped:
+                    # Store an option only when the next heading bounds its end, or when
+                    # the scrollbar confirms the end of the list. Match frames by heading.
+                    if rows[0] >= 12:
+                        raise ReadError("未确认选项效果列表位于顶部")
+                    option_area = self.vision.pages[page]["regions"]["options"]
+                    hits = self.vision.ocr.scan(image, option_area)
+                    visible = [normalized(hit.text) for hit in sorted(hits, key=lambda hit: hit.point[1])
+                               if hit.confidence >= .75]
+                    if len(visible) != expected or len(set(visible)) != expected:
+                        raise ReadError("无法核对滚动效果列表对应的选项")
+                    bounded = {}
+                    for _ in range(10):
+                        at_end = bool(rows and rows[-1] >= height - 12)
+                        for label, effect in sections if at_end else sections[:-1]:
+                            key = normalized(label)
+                            if key in visible and effect.strip():
+                                if key in bounded and effect_signature(bounded[key][1]) != effect_signature(effect):
+                                    raise ReadError("滚动前后读取的选项效果不一致")
+                                bounded[key] = label, effect
+                        if at_end:
+                            break
+                        x1, y1, x2, y2 = pixel_box(details, regions["effects"])
+                        self._check()
+                        self.window.scroll(((x1+x2)//2, (y1+y2)//2), -230)
+                        self._wait(max(self.settle, .45))
+                        details, effect_page = self._take({effect_page})
+                        rows, height = thumb_rows(details)
+                        sections = event_sections(details, regions["effects"], self.vision.ocr)
+                    else:
+                        raise ReadError("未确认选项效果列表的结尾")
+                    sections = [bounded[key] for key in visible if key in bounded]
+                sections = validate_event_sections(sections, expected)
+                effects = [effect for _, effect in sections]
                 choice = select_event_effect(effects, self.state, self.plan, self.scenario, self.race)
             except ReadError as exc:
                 fault = exc
@@ -681,9 +841,15 @@ class Runner:
             current = self.vision.text(self.vision.fields(image, page, ("title",)).get("title", ()))
             if not title or normalized(current) != normalized(title):
                 raise ReadError("关闭效果详情后，事件标题发生变化")
+            # Verify that each effect heading still maps to a unique button, in displayed order.
+            region = self.vision.pages[page]["regions"]["options"]
+            points = [self.vision.named_target(image, region, (label,)) for label, _ in sections]
+            if any(before[1] >= after[1] for before, after in zip(points, points[1:])):
+                raise ReadError("选项效果与按钮顺序不一致")
             self.report("log", f"事件 {title} · 选择 {choice}：{effects[choice - 1]}")
-            self._click(image, page, f"choice_{choice}", decision={"kind": "event", "title": title,
-                "chosen_option": choice, "option_effects": effects})
+            self._click_named(image, page, (sections[choice - 1][0],), "options",
+                              decision={"kind": "event", "title": title, "chosen_option": choice,
+                                        "option_effects": effects, "visible_options": [label for label, _ in sections]})
             self._reject_unchanged(image, page, "事件选项尚未生效")
             return
         if len(active) != 1:
@@ -700,6 +866,36 @@ class Runner:
             self.report("log", f"事件 {title} · {' / '.join(labels)}")
             self._click_named(image, page, labels, "options", decision=decision)
         self._reject_unchanged(image, page, "事件选项尚未生效")
+        self._flow_timeout = 16 if self._race_open else 8
+
+    def _select_maiden(self, image, page):
+        """If debut was lost, recover eligibility before attempting a fan race."""
+        planned = self._race_open
+        if (not self.state or not self.state.fans_needed
+                or not any(row['name'] == planned.get('name') and row['turn'] == self.state.turn
+                           for row in self.scenario.get('qualification_races', ()))):
+            raise ReadError("当前没有补赛计划")
+        requirement = self.vision.text(self.vision.ocr.scan(image, (.44, .08, .86, .105)))
+        if "零胜战第1名" not in normalized(requirement):
+            raise ReadError("当前选错补赛且未核实需要赢得零胜战")
+        candidates = (.36, .549, .92, .798)
+        for _ in range(5):
+            labels = [h for h in self.vision.ocr.scan(image, candidates) if h.confidence >= .85
+                      and "草地2000米中距离" in normalized(h.text)]
+            if len(labels) == 1:
+                self._check()
+                self.window.click(labels[0].point)
+                self._wait(self.settle)
+                self._race_open = {"turn": self.state.turn, "name": "经典级零胜战",
+                                   "aliases": ["经典级零胜战"]}
+                return
+            if labels:
+                raise ReadError("有多场名称相同的草地2000米零胜战")
+            self._check()
+            self.window.scroll((419 * image.width // 649, 844 * image.height // 1153), -245)
+            self._wait(max(self.settle, .45))
+            image, page = self._take({page})
+        raise ReadError("未找到草地2000米零胜战；未提交参赛")
 
     def _race(self, image, page):
         if self._race_open is None:
@@ -707,7 +903,12 @@ class Runner:
         if self._race_selected and "selected_name" not in self.vision.pages[page].get("fields", {}):
             raise ReadError("目标赛事已选择，等待已标定的确认界面")
         if not self._race_selected:
-            self._click_named(image, page, self._race_open["aliases"])
+            try:
+                self._click_named(image, page, self._race_open["aliases"])
+            except ReadError as exc:
+                if not str(exc).startswith("无法唯一匹配"):
+                    raise
+                self._select_maiden(image, page)
             self._race_selected = True
         refreshed, actual = self._take()
         if actual == page:
@@ -715,9 +916,13 @@ class Runner:
                 title = self.vision.text(self.vision.fields(refreshed, page, ("selected_name",)).get("selected_name", ()))
                 observed = normalized(title)
                 expected = {normalized(n) for n in self._race_open["aliases"]}
-                # On the debut banner the track signage can be read alongside the two-line race title.
-                if self._race_open.get("turn") == 12:
-                    observed = observed.removesuffix("tokyo").removesuffix("toky")
+                # The wide banner can pick up the track signage behind the two-line debut title.
+                if (observed not in expected and (self._race_open.get("turn") == 12
+                        or self._race_open.get("name") == "经典级零胜战")
+                        and (debut := self.vision.pages[page]["fields"].get("debut_selected_name"))):
+                    narrower = self.vision.text(self.vision.ocr.scan(refreshed, debut))
+                    if normalized(narrower) in expected:
+                        observed = normalized(narrower)
                 elif self._race_open.get("turn") == 34 and observed == "金国德比":
                     observed = "全国德比"
                 if observed not in expected:
@@ -759,7 +964,7 @@ class Runner:
                 image, page = self._take(timeout=self._flow_timeout)
             else:
                 # The on-device training animation can outlast the ordinary navigation timeout.
-                image, page = self._take(timeout=max(15, self._flow_timeout), skip=("training", "training_overseas", "ss"),
+                image, page = self._take(timeout=max(32, self._flow_timeout), skip=("training", "training_overseas", "ss"),
                                          after_turn=self._pending_turn)
             self._flow_timeout = 3
             if not continuous and transitions == 0 and page not in HOME_PAGES:
@@ -770,7 +975,7 @@ class Runner:
             old_stamp = stamp
             if repeats >= 2 or transitions >= 450:
                 raise ReadError("界面未推进，或已达到本次运行的操作上限")
-            if page in {"flow_race_lineup", "flow_race_standings", "flow_race_rank_2", "flow_end_review", "flow_end_confirm", "flow_skill_success", "done"}:
+            if page in {"flow_race_lineup", "flow_race_standings", "flow_race_rank_2", "flow_race_rank_other", "flow_end_review", "flow_end_confirm", "flow_skill_success", "done"}:
                 self.report("evidence", (page, image))
             if page == "done":
                 self.report("finish", {"page": page, "fields": {key: self.vision.text(hits)

@@ -290,6 +290,8 @@ class Vision:
             anchors = spec.get("anchors", ())
             if not anchors or not all(template_matches(image, a, spec.get("tolerance", .09)) for a in anchors):
                 continue
+            if not all(self._matches_text_anchor(image, a) for a in spec.get("text_anchors", ())):
+                continue
             candidates.append((name, int(spec.get("priority", 0))))
         if not candidates:
             raise ReadError("未识别界面，或布局尚未标定")
@@ -297,6 +299,12 @@ class Vision:
         if len(candidates) > 1 and candidates[0][1] == candidates[1][1]:
             raise ReadError("多个页面模板同时匹配：" + "、".join(name for name, _ in candidates))
         return candidates[0][0]
+
+    def _matches_text_anchor(self, image, spec):
+        scan = self.ocr.line if spec.get("mode") == "line" else self.ocr.scan
+        terms = {normalized(label) for label in spec["labels"]}
+        hits = [hit for hit in scan(image, spec["box"]) if hit.confidence >= spec.get("confidence", .85)]
+        return len(hits) == 1 and normalized(hits[0].text) in terms
 
     def fields(self, image, page, only=None):
         boxes = self.pages[page].get("fields", {})

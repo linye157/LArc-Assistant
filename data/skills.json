@@ -217,6 +217,8 @@
   },
   {
     "name": "巅峰之梦",
+    "family": "凯旋门终直",
+    "replaces": "背负信念",
     "kind": "late_speed",
     "reliability": 0.9,
     "strength": 1.7
@@ -498,6 +500,7 @@
   },
   {
     "name": "背负信念",
+    "family": "凯旋门终直",
     "kind": "late_speed",
     "reliability": 0.91
   }

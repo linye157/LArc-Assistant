@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from .data import STAT_LABELS
+from .data import STAT_LABELS, normalized
 from .planner import Action, fits_skill, score_actions, skill_value
 from .vision import ReadError, _skill_text, pixel_box
 
@@ -32,18 +32,25 @@ def event_sections(image, box, ocr):
             for i, (y1, y2) in enumerate(bands)]
 
 
-def read_event_effects(image, box, ocr):
-    sections = event_sections(image, box, ocr)
-    if len(sections) != 2:
-        raise ReadError("选项效果未完整显示两组结果")
-    return [effect for _, effect in sections]
+def validate_event_sections(sections, expected):
+    """Require a complete set of distinguishable options before evaluating any."""
+    headings = [normalized(title) for title, _ in sections]
+    if (len(sections) != expected or not all(headings) or len(set(headings)) != expected
+            or not all(effect.strip() for _, effect in sections)):
+        raise ReadError(f"选项效果未完整显示 {expected} 组结果")
+    return sections
+
+
+def effect_signature(raw):
+    """Compare scroll readings without losing signs, decimal points, or branch boundaries."""
+    return "".join(unicodedata.normalize("NFKC", raw).replace("−", "-").split())
 
 
 def select_event_effect(effects, state, plan, scenario, race):
     choices = []
 
     def score(raw, idx):
-        text = unicodedata.normalize("NFKC", raw).replace(" ", "").replace("−", "-")
+        text = effect_signature(raw)
         if not text or re.search(r"随机|大成功|失败|条件|连续事件|结束事件|变为|连续事件终止", text):
             raise ReadError("事件有需单独核对的效果")
         values = {}

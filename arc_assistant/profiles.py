@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -40,6 +40,8 @@ class RunProfile:
     sources: tuple[str, ...]
     target_basis: str
     revision: str
+    training_bias: dict = field(default_factory=dict)
+    evolutions: dict = field(default_factory=dict)
 
     @property
     def identity(self):
@@ -62,7 +64,8 @@ class RunProfile:
         for skill in self.skills:
             key = normalized(skill["name"])
             catalog[key] = {**catalog.get(key, {}), **skill}
-        return replace(plan, targets=dict(self.targets), skills=tuple(catalog.values()))
+        return replace(plan, targets=dict(self.targets), skills=tuple(catalog.values()),
+                       training_bias=dict(self.training_bias), evolutions=dict(self.evolutions))
 
 
 def load_profile(path):
@@ -79,6 +82,11 @@ def load_profile(path):
     targets = raw.get("targets", {})
     if set(targets) != set(STATS) or any(type(n) is not int or not 1 <= n <= 2500 for n in targets.values()):
         raise ValueError("须填写五维各自的正整数目标")
+    training_bias = raw.get("training_bias", {})
+    if (not isinstance(training_bias, dict) or set(training_bias) - set(STATS)
+            or any(type(weight) not in (int, float) or not .5 <= weight <= 2
+                   for weight in training_bias.values())):
+        raise ValueError("training_bias 仅接受五维字段，倍率须在 0.5–2 之间")
     if not isinstance(raw.get("target_basis"), str) or not raw["target_basis"].strip():
         raise ValueError("target_basis 必须说明面板目标的假设和依据")
     if not _names(raw.get("sources")) or not all(map(_source, raw["sources"])):
@@ -105,16 +113,37 @@ def load_profile(path):
         if "requires_start_count" in s and (type(s["requires_start_count"]) is not int or not 1 <= s["requires_start_count"] <= 6):
             raise ValueError("序盘触发次数须为 1–6 的整数")
         skills.append(s)
+    evolution_rows = raw.get("evolutions", [])
+    if not isinstance(evolution_rows, list):
+        raise ValueError("evolutions 须为规则列表")
+    evolutions = {}
+    for row in evolution_rows:
+        if (not isinstance(row, dict) or not _names([row.get("base"), row.get("name")])
+                or not _source(row.get("source"))):
+            raise ValueError("进化规则需注明原技能、进化技能和 HTTPS 来源")
+        base, name = normalized(row["base"]), normalized(row["name"])
+        if not base or not name or base == name or base in evolutions or name in {normalized(v) for v in evolutions.values()}:
+            raise ValueError("进化规则不能有重复或相同的原技能、进化技能")
+        evolutions[base] = row["name"]
     events = []
     for data in raw.get("events", []):
-        if (not _names(data.get("titles")) or not _names(data.get("options")) or not _source(data.get("source"))
+        if (not isinstance(data, dict) or not _names(data.get("titles")) or not _source(data.get("source"))
                 or "cards" in data and not _names(data["cards"])):
-            raise ValueError("事件需注明准确标题、所选选项原文和 HTTPS 来源")
-        events.append({k: data[k] for k in ("titles", "options", "label", "cards", "source") if k in data})
+            raise ValueError("事件需注明准确标题和 HTTPS 来源")
+        if "outcomes" in data:
+            outcomes = data["outcomes"]
+            if ("options" in data or not isinstance(outcomes, dict) or len(outcomes) not in {2, 3}
+                    or not _names(list(outcomes)) or not _names(list(outcomes.values()))
+                    or len({normalized(label) for label in outcomes}) != len(outcomes)
+                    or not all(map(normalized, outcomes))):
+                raise ValueError("事件 outcomes 需包含两或三个不同的选项原文及完整效果，不能与 options 共用")
+        elif not _names(data.get("options")):
+            raise ValueError("事件需注明所选选项原文")
+        events.append({k: data[k] for k in ("titles", "options", "outcomes", "label", "cards", "source") if k in data})
     compact = json.dumps(raw, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     rev = hashlib.sha256(compact.encode()).hexdigest()[:12]
     return RunProfile(key, race, style, raw["scenario"], raw["character"], raw.get("costume", ""),
-                      targets, tuple(skills), tuple(events), tuple(raw["sources"]), raw["target_basis"], rev)
+                      targets, tuple(skills), tuple(events), tuple(raw["sources"]), raw["target_basis"], rev, training_bias, evolutions)
 
 
 def available_profiles():

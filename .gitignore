@@ -9,3 +9,24 @@ data/inventory*.json
 !data/inventory.example.json
 .env
 .env.*
+
+# Local-only data, private captures and custom run artifacts
+/private/
+/screenshots/
+/logs/
+/data/local/
+*.local.json
+*.log
+checkpoint.json
+progress.json
+decisions.jsonl
+career-decisions.json
+last-frame.png
+
+# Credentials and private keys
+credentials*.json
+secrets*.json
+*.pem
+*.key
+*.p12
+*.pfx
