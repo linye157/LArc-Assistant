@@ -87,6 +87,14 @@ class PolicyTest(unittest.TestCase):
         state.aptitude_points = 1100
         self.assertIsNotNone(upgrade_value(bonus, state, self.scenario))
 
+    def test_preparing_for_departure_values_energy_only_until_the_target(self):
+        train = Action("speed", "train", "速度", {"speed": 32}, energy=-20)
+        rest = Action("rest", "rest", "休息", energy=50)
+        state = State(36, self.state.stats, 45, 4)
+        self.assertEqual(score_actions(state, [train, rest], self.plan, self.scenario)[0][1].id, "rest")
+        state.energy = 96
+        self.assertEqual(score_actions(state, [train, rest], self.plan, self.scenario)[0][1].id, "speed")
+
     def test_final_training_prioritizes_gains_over_recovering_energy(self):
         state = State(66, dict(zip(STATS, (1497, 752, 974, 1219, 1301))), 47, 4)
         train = Action("power", "train", "力量", {"power": 34, "stamina": 15},
@@ -253,14 +261,14 @@ class PolicyTest(unittest.TestCase):
                 if box[0] == .2:
                     return [Hit("+13", .99, (0, 0))]
                 if box[0] == .6:
-                    return [Hit("+61" if box[2] == .8 else "+6", .99, (0, 0))]
+                    return [Hit("+41" if box[2] == .8 else "+6", .99, (0, 0))]
                 return []
 
         reader = Vision({"pages": {"training": profile}}, FixedOCR())
         state = State(4, dict.fromkeys(STATS, 170), 85)
         action = reader.training(im, "training", "stamina", state)
         self.assertEqual((action.gains["stamina"], action.gains["guts"]), (13, 6))
-        self.assertEqual(action.meta["gain_rechecks"], [{"field": "guts", "read": 61, "used": 6}])
+        self.assertEqual(action.meta["gain_rechecks"], [{"field": "guts", "read": 41, "used": 6}])
 
     def test_energy_gradient_accepts_changed_width_and_rejects_corrupt_bar(self):
         image = Image.new("RGB", (270, 15), "#777777")
@@ -373,6 +381,20 @@ class RunnerTest(unittest.TestCase):
         runner = Runner(window, TestVision(bad), scenario, plan, race, lambda: False,
                         lambda key, v: messages.append((key, v)), settle=0)
         return runner, window, messages
+
+    def test_ss_rechecks_an_extra_ocr_digit_in_the_stat_gain(self):
+        from types import SimpleNamespace
+
+        runner, window, _ = self.runner()
+        runner.vision.marker = lambda *args: False
+        runner.vision.pages = {"ss": {"fields": {"gain_speed": (.1, .2, .3, .4)}}}
+        runner.vision.fields = lambda *args: {"gain_speed": [Hit("+241", .99, (0, 0))]}
+        runner.vision.number = lambda image, page, key, fields, low, high, default, signed: (
+            sane_number(fields.get(key, ()), low, high, default, signed))
+        runner.vision.ocr = SimpleNamespace(line=lambda *args: [Hit("+24", .99, (0, 0))])
+        action = runner._read_ss(window.capture(), "ss", 5)
+        self.assertEqual(action.gains["speed"], 24)
+        self.assertEqual(action.meta["gain_rechecks"], [{"field": "speed", "read": 241, "used": 24}])
 
     def test_single_turn_scans_five_choices_and_progresses(self):
         runner, window, messages = self.runner()

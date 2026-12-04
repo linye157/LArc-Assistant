@@ -398,6 +398,8 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
     scored = []
     mandatory = next_race(state.turn, scenario)
     last_training = bool(mandatory and mandatory.get("final") and mandatory["turn"] == state.turn + 1)
+    departure = next((turn for turn in scenario.get("expedition_starts", ())
+                      if 0 < turn - state.turn <= 2), None)
     for action in actions:
         if action.failure > max_failure or action.kind == "train" and state.ailments:
             continue
@@ -415,8 +417,12 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
                      + .11 * WEIGHTS[i] * (amount - useful))
         failure = action.failure * 0.01
         energy_need = (0.53 + max(0, 64 - state.energy) / 82) * (1.34 if state.overseas else 1)
-        energy = (0 if last_training else
-                  max(-state.energy, min(action.energy, 100 - state.energy)) * energy_need)
+        energy_delta = max(-state.energy, min(action.energy, 100 - state.energy))
+        energy = 0 if last_training else energy_delta * energy_need
+        if departure:
+            before = min(70, state.energy)
+            after = min(70, state.energy + energy_delta)
+            energy += (after - before) * (1.55 if departure == state.turn + 1 else .74)
         bond = action.bond * max(0.18, (44 - state.turn) / 43) * 3.8
         gauge = 0 if state.overseas else action.gauge * (1.75 if state.turn < 54 else 0.70)
         aptitude = action.aptitude_points * (0.22 if state.turn <= 59 else 0.09)

@@ -481,11 +481,18 @@ class Vision:
         corrected = []
         if signed_gains:
             for key, observed in gains.items():
-                cap = max(22 if state.turn <= 12 else 45, int(1.25 * gains[stat]) + 12)
-                if key == stat or observed <= cap:
+                if key == stat:
+                    cap = 110 if state.turn <= 36 else 195
+                else:
+                    cap = max(26 if state.turn <= 36 else 45, int(.9 * gains[stat]) + 10)
+                if observed <= cap:
                     continue
                 x1, y1, x2, y2 = boxes["gain_" + key]
                 reread = self._gain_line(image, (x1, y1, x2 - (x2 - x1) * .18, y2))
+                if reread == observed and key != stat:
+                    continue
+                if key == stat and (reread is None or reread > cap):
+                    raise ReadError(f"{STAT_LABELS[stat]}训练主属性收益异常：{observed}")
                 gains[key] = reread if reread is not None and reread <= cap else 0
                 corrected.append({"field": key, "read": observed, "used": gains[key]})
         energy = n("energy_delta", -100, 100, signed=True)

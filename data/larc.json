@@ -12,6 +12,7 @@
     "satake": 15,
     "佐岳五月": 15
   },
+  "expedition_starts": [37, 61],
   "supporter_goals": [
     {
       "turn": 24,

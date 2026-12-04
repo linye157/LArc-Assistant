@@ -190,12 +190,21 @@ class Runner:
                                         for slot in range(1, members + 1))
         tier = "SSS" if self.vision.marker(image, page, "sss") else "SS"
         multiplier = 1.30 if tier == "SSS" else 1
-        gains = {k: n("gain_" + k, default=round(members * 2 * multiplier)) for k in STATS}
+        fallback = round(members * 2 * multiplier)
+        gains = {key: n("gain_" + key, default=fallback) for key in STATS}
+        corrected = []
+        for key, observed_gain in gains.items():
+            if observed_gain <= 120:
+                continue
+            x1, y1, x2, y2 = self.vision.pages[page]["fields"]["gain_" + key]
+            hits = self.vision.ocr.line(image, (x1, y1, x2 - (x2 - x1) * .18, y2))
+            gains[key] = sane_number(hits, 1, 120, fallback)
+            corrected.append({"field": key, "read": observed_gain, "used": gains[key]})
         return Action("ss", "ss", "群星赛", gains, 30 if ss_risk else 0, n("energy_delta", -100, 100, 0),
                       aptitude_points=n("aptitude_gain", 0, 100, 10 * members),
                       supporters=n("supporter_gain", 0, 20000, 550 * members),
                       skill_points=n("skill_gain", 0, 300, 3 * members), members=members, tier=tier,
-                      meta={"charming": self.vision.marker(image, page, "charming")})
+                      meta={"charming": self.vision.marker(image, page, "charming"), "gain_rechecks": corrected})
 
     def _home_actions(self, image, page, state):
         actions = []
