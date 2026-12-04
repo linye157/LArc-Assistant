@@ -509,10 +509,14 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(window.actions, ["enter"])
 
     def test_aptitude_upgrade_waits_for_the_correct_result(self):
-        for level, expected in ((2, {"flow_apt_reward"}), (3, {"aptitude"})):
-            with self.subTest(level=level):
+        for aptitude, level, expected in (
+            ("expedition", 2, {"flow_apt_reward"}),
+            ("expedition", 3, {"aptitude"}),
+            ("dream", 2, {"aptitude", "flow_apt_reward"}),
+        ):
+            with self.subTest(aptitude=aptitude, level=level):
                 runner, window, _ = self.runner()
-                runner._pending_upgrade = ("expedition", level, 730)
+                runner._pending_upgrade = (aptitude, level, 730)
                 runner.vision.layout["flow"] = {"flow_apt_confirm": [{"target": "next", "timeout": 15}]}
                 runner._available = lambda *a: True
                 runner._click = lambda *a, **kw: None

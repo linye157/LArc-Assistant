@@ -692,7 +692,11 @@ class Runner:
         if page == "flow_apt_confirm":
             if not self._pending_upgrade:
                 raise ReadError("适性确认框没有对应的升级计划")
-            rule["after"] = ["flow_apt_reward"] if self._pending_upgrade[1] == 2 else ["aptitude"]
+            key, level, _ = self._pending_upgrade
+            if level == 2 and key == "dream":
+                rule["after"] = ["aptitude", "flow_apt_reward"]
+            else:
+                rule["after"] = ["flow_apt_reward"] if level == 2 else ["aptitude"]
         self.report("log", rule.get("label", page))
         if rule.get("before_click"):
             self._wait(rule["before_click"])
