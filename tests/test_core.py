@@ -456,6 +456,23 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("commit_speed", window.actions)
         self.assertNotIn("skills_open", window.actions)
 
+    def test_skill_confirmation_can_recheck_a_list_previously_scrolled_to_the_bottom(self):
+        from types import SimpleNamespace
+
+        runner, window, _ = self.runner()
+        runner._skill_batch = {"choices": [{"name": "弯道恢复○"}, {"name": "巅峰之梦"}]}
+        bottom = Image.new("RGB", (100, 100), "white")
+        top = Image.new("RGB", (100, 100), "orange")
+        runner.vision.pages = {"flow_skill_confirm": {}}
+        runner.vision.ocr = SimpleNamespace(scan=lambda image, region: [
+            Hit("弯道恢复○" if image is top else "巅峰之梦", .99, (0, 0))])
+        swipes = []
+        window.scroll = lambda point, delta: swipes.append(delta)
+        runner._wait = lambda seconds: None
+        runner._take = lambda expected: (top, "flow_skill_confirm")
+        self.assertIs(runner._check_skill_bundle(bottom, "flow_skill_confirm"), top)
+        self.assertGreater(swipes[0], 0)
+
     def test_bundle_does_not_clear_pending_purchase_when_points_disagree(self):
         runner, window, messages = self.runner()
         runner.state = State(67, dict.fromkeys(STATS, 1000), 60)

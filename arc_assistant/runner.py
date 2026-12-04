@@ -506,15 +506,21 @@ class Runner:
                   for entry in self._skill_batch["choices"]}
         spec = self.vision.pages[page]
         region = spec.get("regions", {}).get("skill_names", (.215, .095, .82, .80))
-        for _ in range(24):
-            hits = {_skill_text(h.text) for h in self.vision.ocr.scan(image, region) if h.confidence >= .75}
-            wanted = {name: keys for name, keys in wanted.items() if not keys.intersection(hits)}
-            if not wanted:
-                return image
-            self._check()
-            self.window.scroll((round(.65 * image.width), round(.56 * image.height)), -480)
-            self._wait(max(self.settle, .55))
-            image, _ = self._take({page})
+        bounds = pixel_box(image, region)
+        for direction in (1, -1):
+            for _ in range(40):
+                hits = {_skill_text(h.text) for h in self.vision.ocr.scan(image, region) if h.confidence >= .75}
+                wanted = {name: keys for name, keys in wanted.items() if not keys.intersection(hits)}
+                if not wanted:
+                    return image
+                self._check()
+                self.window.scroll((round(.65 * image.width), round(.56 * image.height)), direction * 300)
+                self._wait(max(self.settle, .7))
+                updated, _ = self._take({page})
+                difference = ImageChops.difference(image.crop(bounds), updated.crop(bounds))
+                image = updated
+                if sum(ImageStat.Stat(difference).mean) / (255 * 3) < .002:
+                    break
         raise ReadError("技能确认框尚未核对：" + "、".join(wanted))
 
     def preview(self):
