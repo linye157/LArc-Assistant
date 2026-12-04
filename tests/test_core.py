@@ -87,6 +87,36 @@ class PolicyTest(unittest.TestCase):
         state.aptitude_points = 1100
         self.assertIsNotNone(upgrade_value(bonus, state, self.scenario))
 
+    def test_final_training_prioritizes_gains_over_recovering_energy(self):
+        state = State(66, dict(zip(STATS, (1497, 752, 974, 1219, 1301))), 47, 4)
+        train = Action("power", "train", "力量", {"power": 34, "stamina": 15},
+                       failure=1, energy=-20, skill_points=10)
+        rest = Action("rest", "rest", "休息", energy=50)
+        risky = Action("speed", "train", "速度", {"speed": 99}, failure=15)
+        self.assertEqual([row[1].id for row in score_actions(
+            state, [train, rest, risky], self.plan, self.scenario, max_failure=8)], ["power", "rest"])
+
+    def test_reserves_final_race_bonus_without_sacrificing_required_aptitudes(self):
+        final = self.scenario["mandatory"][-1]
+        levels = dict.fromkeys(final["required"], 2)
+        levels.update(hopes=1, dream=1)
+        state = State(64, self.state.stats, 47, aptitude_points=500, aptitudes=levels)
+        boldness = Action("boldness", "upgrade", "胆魄", meta={"aptitude": "boldness", "level": 3})
+        hopes = Action("hopes", "upgrade", "希望", meta={"aptitude": "hopes", "level": 2})
+        dream = Action("dream", "upgrade", "连霸之梦", meta={"aptitude": "dream", "level": 2})
+        self.assertIsNone(upgrade_value(boldness, state, self.scenario))
+        self.assertIsNone(upgrade_value(dream, state, self.scenario))
+        state.turn = 66
+        state.aptitude_points = 349
+        self.assertIsNone(upgrade_value(dream, state, self.scenario))
+        state.aptitude_points = 350
+        ranks = score_actions(state, [boldness, hopes, dream], self.plan, self.scenario)
+        self.assertEqual([row[1].id for row in ranks], ["hopes", "dream"])
+        state.turn = 67
+        state.aptitudes["hopes"] = 2
+        state.aptitude_points = 150
+        self.assertIsNotNone(upgrade_value(dream, state, self.scenario))
+
     def test_skill_budget_ignores_invalid_race_and_family(self):
         choices = [
             {"name": "A", "kind": "heal", "cost": 110, "family": "same"},

@@ -103,6 +103,8 @@
     {
       "turn": 67,
       "name": "凯旋门奖",
+      "final": true,
+      "reward_aptitude": "dream",
       "aliases": [
         "凯旋门奖",
         "凯旋门赏"

@@ -375,6 +375,14 @@ def upgrade_value(action, state, scenario):
         offset = upcoming["turn"] - state.turn
         urgent = offset <= 1
         return 55 + spec.get("priority", 0) + (90 if urgent else 0), "解除即将到来的海外赛事减益"
+    final = next((race for race in upcoming_gates if race.get("final")), None)
+    reward = final.get("reward_aptitude") if final else None
+    if reward and state.aptitudes.get(reward) == 1 and state.turn >= final["turn"] - 6:
+        if key == reward and level == 2 and state.aptitude_points - cost >= reserve:
+            if state.turn >= final["turn"] - 1:
+                return 120, "提高最终赛事结算的属性奖励"
+        if key != reward:
+            reserve += scenario["aptitudes"][reward]["lv2"]
     if state.aptitude_points - cost < reserve:
         return None
     if level == 2 and key in {"expedition", "mental"} and state.turn < 57:
@@ -389,6 +397,7 @@ def upgrade_value(action, state, scenario):
 def score_actions(state, actions, plan, scenario, max_failure=15):
     scored = []
     mandatory = next_race(state.turn, scenario)
+    last_training = bool(mandatory and mandatory.get("final") and mandatory["turn"] == state.turn + 1)
     for action in actions:
         if action.failure > max_failure or action.kind == "train" and state.ailments:
             continue
@@ -406,7 +415,8 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
                      + .11 * WEIGHTS[i] * (amount - useful))
         failure = action.failure * 0.01
         energy_need = (0.53 + max(0, 64 - state.energy) / 82) * (1.34 if state.overseas else 1)
-        energy = max(-state.energy, min(action.energy, 100 - state.energy)) * energy_need
+        energy = (0 if last_training else
+                  max(-state.energy, min(action.energy, 100 - state.energy)) * energy_need)
         bond = action.bond * max(0.18, (44 - state.turn) / 43) * 3.8
         gauge = 0 if state.overseas else action.gauge * (1.75 if state.turn < 54 else 0.70)
         aptitude = action.aptitude_points * (0.22 if state.turn <= 59 else 0.09)
