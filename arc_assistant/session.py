@@ -28,6 +28,9 @@ def deck_signature(career):
         # Two reads of this exact title produced these OCR spellings on the same card.
         if title == "大地与我们的合奏" and name == "万赖筝鸣":
             name = "万籁争鸣"
+        # The detail panel can return overlapping OCR tokens for this exact card title.
+        if name == "第一红宝" and title == "啊华华丽一族":
+            title = "啊华丽一族"
         return name, title, card["level"], card["source"]
 
     return (career.scenario, normalized(career.character), normalized(career.costume),

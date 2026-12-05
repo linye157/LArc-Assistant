@@ -690,6 +690,21 @@ class AndroidAndResumeTest(unittest.TestCase):
         self.assertNotEqual(signature(), signature(name="万赖筝鸣", source="own"))
         self.assertNotEqual(signature(), signature(name="其他角色"))
 
+    def test_deck_identity_accepts_only_the_confirmed_ruby_title_variant(self):
+        from arc_assistant.session import deck_signature
+
+        card = {"name": "第一红宝", "title": "啊，华丽一族", "level": 35, "source": "own"}
+
+        def signature(**overrides):
+            return deck_signature(Career("larc", "青竹回忆", "示例服装", ({**card, **overrides},), "late"))
+
+        variant = "［啊，华 华丽一族"
+        self.assertEqual(signature(), signature(title=variant))
+        self.assertNotEqual(signature(), signature(title=variant, name="其他角色"))
+        self.assertNotEqual(signature(), signature(title=variant, level=50))
+        self.assertNotEqual(signature(), signature(title=variant, source="borrow"))
+        self.assertNotEqual(signature(), signature(title="其他协助卡"))
+
     def test_skill_draft_recovery_requires_a_consistent_balance_sequence(self):
         import json
         runner = Runner(TestWindow(), TestVision(), {}, None, load_races()[0], lambda: False, lambda *a: None)
