@@ -1,5 +1,7 @@
 # Competition plan worksheet (copy to `verification/<event>/plan.md`)
 
+- Status / last updated / next action:
+- Selected build order (mark superseded recipes):
 - Region / event mode and date:
 - Verified race conditions and source:
 - Track segments relevant to acceleration and speed (metres):
@@ -12,9 +14,10 @@
 - Exact owned costume, style, awakening and aptitude; what needs correction at entry or inheritance:
 - Core skills: name, source, phase/rank, guaranteed/conditional, substitutes and what is lost:
 - Five owned supports with actual levels (one per line):
-- One support rental: exact title, level, role, availability; rejected alternative and why:
-- Owned direct parent (with lineage) and one borrowed parent or search filter:
+- One support rental: title, level, role, toolbox filter, private candidate reference and dated status (website vs. in-game verified); fallback and trade-off:
+- Owned direct parent (with lineage) and one borrowed parent: required unique/red factors, useful blue factors, toolbox filter and private candidate reference:
 - Five target stats in speed / stamina / power / guts / wisdom order, with assumptions:
 - Keep or reroll rule; fallback if the rental or critical skill is unavailable:
 - Remaining gates and what evidence would clear each:
-- Validated local profile and start authorization status:
+- Validated local profile path and revision:
+- Phase 2 status (not started / running / paused / result pending / completed), original output folder, last verified page, authorized limits and next safe action:

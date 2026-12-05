@@ -15,9 +15,10 @@ ADB 通过 Android 截图、触屏点击和滑动操作，不占用 Windows 鼠�
 
 ## 先备赛，再低输出运行
 
-如果你有大赛攻略、但还没决定养哪位或借什么，在项目聊天里调用 `$larc-competition-plan`。先对照攻略和本机资产，区分技能平替与训练平替，在一借卡、一借种马的限制下列出可落地的战马方案。盘点不消费资源、不改编成、不开新局；私有盘点和计划留在 `verification/`。选定方案后再使用下方的备赛流程。
+- **第一阶段：调研并保存方案。** 用 [`$larc-competition-plan`](.agents/skills/larc-competition-plan/SKILL.md) 对照攻略、实机资产和吗哩吗哩工具箱的借卡／借种马列表。把最终角色顺序、五张自有卡和一张借卡、两位亲本、搜索条件、平替和开局门槛写入 `verification/<赛事>/plan.md`，附已校验的 `data/profiles/*.local.json` 路径与版本。调研不消费资源、不改编成、不开新局。
+- **第二阶段：用现成方案开跑或续跑。** 明确下达「按已保存的方案开始／继续养成」，用 [`$larc-race-prep`](.agents/skills/larc-race-prep/SKILL.md) 直接读取该计划和配置。只复核当前界面、借位、编成、适性和消耗，不重新看攻略或全量盘点。新局用新目录，同一局用原目录和版本续跑。停止后把实际页面和下一步写回计划；已出评分但尚未确认因子时标记为待结算。
 
-在项目聊天里调用 `$larc-race-prep`，提供赛事、完整角色服装名和跑法。Agent 先查吗哩吗哩工具箱、BWIKI 赛事和简中技能速查表，再把可核实的内容写成 `data/profiles/*.json`。方案包含赛况、五维规划值、技能适用条件、已核实选项的事件和来源；队伍仍以你在游戏里选择的实际编成为准。像 `activate_count_start>=3` 这样的已支持表达式会换成程序的约束，未知表达式只留作人工参考。不存在任意表达式执行。
+只有缺少已验证方案或赛事／构筑有实质变化时，才根据完整角色服装名、跑法、吗哩吗哩工具箱和 BWIKI 资料新建或更新配置。方案包含赛况、五维规划值、技能适用条件、已核实选项的事件和来源；队伍仍以你在游戏里选择的实际编成为准。像 `activate_count_start>=3` 这样的已支持表达式会换成程序的约束，未知表达式只留作人工参考。不存在任意表达式执行。
 
 ```powershell
 .venv/Scripts/python.exe -m arc_assistant.live --check-profile data/profiles/kyoto-3200-kitasan-front.json

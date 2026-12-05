@@ -2,7 +2,7 @@
 
 When asked to compare competition guides, audit assets for a race, or plan warhorse builds and substitutes, read `.agents/skills/larc-competition-plan/SKILL.md` before creating a runtime profile.
 
-When asked to prepare or run a new target race, read `.agents/skills/larc-race-prep/SKILL.md`. Keep documented race and skill assumptions in a local validated profile, keep real decisions and private screenshots out of Git, and preserve saved session identity checks. Use the game's UI via the existing ADB transport; do not start a new game or move an unrelated career without the player's direction.
+When asked to prepare, start or resume a race build, read `.agents/skills/larc-race-prep/SKILL.md`. For an existing event and build, read the saved local plan and profile before new research; recheck only the gates that can change. Keep documented race and skill assumptions in a local validated profile, keep real decisions and private screenshots out of Git, and preserve saved session identity checks. Use the game's UI via the existing ADB transport; do not start a new game or move an unrelated career without the player's direction.
 
 Validate changes with `python -m unittest discover -s tests`.
 
