@@ -57,6 +57,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(window.actions, [(25, 60), (25, 160), (40, 200)])
         self.assertEqual(runner._click.call_args.kwargs['decision']['choices'], ['进化甲', '进化乙'])
         self.assertIsNone(runner._evolution_pending)
+        runner._expect_next.assert_called_with(timeout=32, skip=(EVOLUTION_CONFIRM,))
         with patch('arc_assistant.runner.read_evolution_rows', return_value=[replace(start[0], name='其他进化')]):
             with self.assertRaisesRegex(ReadError, '不在本局已学技能和方案规则中'):
                 runner._evolve_skills(window.capture(), EVOLUTION_SELECT)

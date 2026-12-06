@@ -658,8 +658,9 @@ class Runner:
             raise ReadError("进化确认页与程序已核实的选择不一致，未提交进化")
         self._click(image, page, "next", decision={"kind": "skill_evolution",
                     "choices": [row.name for row in rows], "verified_pairs": self._evolution_pending})
-        self._flow_timeout = 32
         self._evolution_pending = None
+        # Confirmation can linger during the animation. Do not process it a second time.
+        self._expect_next(timeout=32, skip=(EVOLUTION_CONFIRM,))
 
     def _simple_page(self, image, page):
         if page in {"flow_skill_evolutions", "flow_skill_evolutions_confirm"}:
