@@ -498,6 +498,20 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(runner._settling_skills)
         self.assertEqual(window.actions, ["skills"])
 
+    def test_optional_review_stops_after_skill_purchase_before_finishing(self):
+        runner, window, _ = self.runner()
+        runner.state = State(67, dict.fromkeys(STATS, 1000), 60)
+        runner.review_skills = True
+        runner.vision.number = lambda *a: 842
+        runner._click = lambda im, page, target, **kw: window.actions.append(target)
+        runner._take = lambda *a, **kw: (window.capture(), "skills")
+        runner._simple_page(window.capture(), "flow_end_review")
+        self.assertEqual(window.actions, ["skills"])
+        runner._skills_checked = runner.state.turn
+        with self.assertRaisesRegex(ReadError, "核对实际已学技能"):
+            runner._simple_page(window.capture(), "flow_end_review")
+        self.assertEqual(window.actions, ["skills"])
+
     def test_skill_confirmation_rejects_a_different_name(self):
         runner, window, _ = self.runner()
         runner._skill_purchase = ("浑然忘我", 797)

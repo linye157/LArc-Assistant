@@ -15,11 +15,12 @@ from .vision import HOME_PAGES, ReadError, _skill_text, pixel_box, sane_number
 
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
-                 max_failure=15, settle=.48):
+                 max_failure=15, settle=.48, *, review_skills=False):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
         self.max_failure, self.settle = max_failure, settle
+        self.review_skills = review_skills
         self.state = None
         self._pending_turn = None
         self._race_open = None
@@ -683,6 +684,8 @@ class Runner:
                 self._click(image, page, "skills")
                 self._expect_next({"skills"}, timeout=12)
                 return
+            if self.review_skills:
+                raise ReadError("已在养成结束前暂停，请核对实际已学技能")
         if page == "flow_skill_confirm":
             if self._skill_batch:
                 image = self._check_skill_bundle(image, page)

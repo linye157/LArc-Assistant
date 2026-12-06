@@ -31,6 +31,7 @@ def main():
     modes.add_argument("--preview", action="store_true", help="只浏览候选，不提交回合")
     parser.add_argument("--until-turn", type=int, default=68, help="到达此回合后停止，不提交该回合")
     parser.add_argument("--seconds", type=int, default=300)
+    parser.add_argument("--review-skills", action="store_true", help="购技后、提交育成结束前停下核对实际已学技能")
     parser.add_argument("--resume", action="store_true", help="核对并恢复该目录中上次暂停的养成")
     parser.add_argument("--refresh-profile", action="store_true", help="续跑时更新同一方案的技能和事件资料；须保持赛事、跑法与五维目标")
     parser.add_argument("--output", type=Path, default=ROOT / "verification" / "next-live")
@@ -97,7 +98,8 @@ def main():
             super()._home(image, page)
 
     runner = ValidationRunner(window, vision, scenario, None, matches[0], lambda: time.monotonic() >= deadline,
-                              report, max_failure=8, settle=getattr(window, "settle", .48))
+                              report, max_failure=8, settle=getattr(window, "settle", .48),
+                              review_skills=args.review_skills)
     session = Session(runner, style, args.output / "current.json", profile=profile, screenshots=args.screenshots)
     try:
         window.bring_to_front()
