@@ -698,12 +698,25 @@ class AndroidAndResumeTest(unittest.TestCase):
         def signature(**overrides):
             return deck_signature(Career("larc", "青竹回忆", "示例服装", ({**card, **overrides},), "late"))
 
-        variant = "［啊，华 华丽一族"
-        self.assertEqual(signature(), signature(title=variant))
-        self.assertNotEqual(signature(), signature(title=variant, name="其他角色"))
-        self.assertNotEqual(signature(), signature(title=variant, level=50))
-        self.assertNotEqual(signature(), signature(title=variant, source="borrow"))
+        for variant in ("［啊，华 华丽一族", "啊，华丽一族了"):
+            self.assertEqual(signature(), signature(title=variant))
+            self.assertNotEqual(signature(), signature(title=variant, name="其他角色"))
+            self.assertNotEqual(signature(), signature(title=variant, level=50))
+            self.assertNotEqual(signature(), signature(title=variant, source="borrow"))
         self.assertNotEqual(signature(), signature(title="其他协助卡"))
+
+    def test_deck_identity_accepts_lamone_ocr_alias_only_for_the_observed_title(self):
+        from arc_assistant.session import deck_signature
+
+        card = {"name": "目白拉莫娜", "title": "璨烂", "level": 50, "source": "own"}
+
+        def signature(**overrides):
+            return deck_signature(Career("larc", "青竹回忆", "示例服装", ({**card, **overrides},), "late"))
+
+        self.assertEqual(signature(), signature(name="目日拉莫娜"))
+        self.assertNotEqual(signature(), signature(name="目日拉莫娜", title="其他协助卡"))
+        self.assertNotEqual(signature(), signature(name="目日拉莫娜", level=45))
+        self.assertNotEqual(signature(), signature(name="目日拉莫娜", source="borrow"))
 
     def test_skill_draft_recovery_requires_a_consistent_balance_sequence(self):
         import json
