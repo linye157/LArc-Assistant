@@ -771,6 +771,20 @@ class Runner:
         self._reject_unchanged(image, page, "事件选项尚未生效")
         self._flow_timeout = 16 if self._race_open else 8
 
+    def _match_event_rows(self, image, page, labels):
+        """Re-read each calibrated button as a single line when OCR splits a label."""
+        targets = self.vision.pages[page]["targets"]
+        rows = [(self.vision.target(image, page, key), key, spec["box"])
+                for key, spec in targets.items() if key.startswith("choice_")]
+        rows.sort(key=lambda row: row[0][1])
+        if len(rows) != len(labels) or any(a[0][1] >= b[0][1] for a, b in zip(rows, rows[1:])):
+            raise ReadError("无法核对事件按钮的数量或顺序")
+        for (_, _, box), label in zip(rows, labels):
+            hits = self.vision.ocr.line(image, box)
+            if len(hits) != 1 or hits[0].confidence < .75 or normalized(hits[0].text) != normalized(label):
+                raise ReadError(f"无法在已标定的事件按钮核对 {label}")
+        return [key for _, key, _ in rows]
+
     def _event(self, image, page):
         rules = self.vision.layout.get("events", [])
         fields = self.vision.fields(image, page, ("title",))
@@ -864,13 +878,22 @@ class Runner:
                 raise ReadError("关闭效果详情后，事件标题发生变化")
             # Verify that each effect heading still maps to a unique button, in displayed order.
             region = self.vision.pages[page]["regions"]["options"]
-            points = [self.vision.named_target(image, region, (label,)) for label, _ in sections]
-            if any(before[1] >= after[1] for before, after in zip(points, points[1:])):
-                raise ReadError("选项效果与按钮顺序不一致")
+            labels = [label for label, _ in sections]
+            fallback_rows = None
+            try:
+                points = [self.vision.named_target(image, region, (label,)) for label in labels]
+            except ReadError:
+                fallback_rows = self._match_event_rows(image, page, labels)
+            else:
+                if any(before[1] >= after[1] for before, after in zip(points, points[1:])):
+                    raise ReadError("选项效果与按钮顺序不一致")
             self.report("log", f"事件 {title} · 选择 {choice}：{effects[choice - 1]}")
-            self._click_named(image, page, (sections[choice - 1][0],), "options",
-                              decision={"kind": "event", "title": title, "chosen_option": choice,
-                                        "option_effects": effects, "visible_options": [label for label, _ in sections]})
+            decision = {"kind": "event", "title": title, "chosen_option": choice,
+                        "option_effects": effects, "visible_options": labels}
+            if fallback_rows:
+                self._click(image, page, fallback_rows[choice - 1], decision=decision)
+            else:
+                self._click_named(image, page, (labels[choice - 1],), "options", decision=decision)
             self._reject_unchanged(image, page, "事件选项尚未生效")
             return
         if len(active) != 1:

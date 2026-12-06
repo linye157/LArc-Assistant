@@ -122,6 +122,38 @@ class RecoveryTests(unittest.TestCase):
                 runner._event(snapshot, page)
             runner._click_named.assert_not_called()
 
+    def test_event_recovers_split_button_label_but_requires_all_rows_to_match(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.state = State(8, dict.fromkeys(STATS, 120), 100)
+        page, effect_page = 'event', 'flow_event_effects_tall'
+        image = window.capture()
+        first, second = '先休息吧？', '有什么能帮你的吗？'
+        box_1, box_2 = [0, .2, .8, .3], [0, .4, .8, .5]
+        runner.vision.pages[page] = {'regions': {'options': [0, 0, 1, 1]}, 'targets': {
+            'choice_2': {'box': box_2}, 'choice_1': {'box': box_1}, 'effects': {}}}
+        runner.vision.pages[effect_page] = {'regions': {'effects': [0, 0, 1, 1]}}
+        runner.vision.fields = Mock(return_value={'title': [Hit('测试事件', .99, (0, 0))]})
+        runner.vision.text = Vision.text
+        runner.vision.target = lambda _, __, key: (15, 60 if key == 'choice_1' else 100)
+        runner.vision.named_target = Mock(side_effect=ReadError('扫描把一行分成了两段'))
+        runner.vision.ocr = Mock()
+        runner.vision.ocr.line.side_effect = lambda _, box: [Hit(first if box == box_1 else second, .99, (0, 0))]
+        runner._take = lambda names: (image, next(iter(names)) if len(names) == 1 else effect_page)
+        runner._click = Mock()
+        runner._click_named = Mock()
+        runner._reject_unchanged = Mock()
+        with patch('arc_assistant.runner.event_sections', return_value=[(first, '体力+15'), (second, '力量+15')]):
+            runner._event(image, page)
+            self.assertEqual(runner._click.call_args.args[2], 'choice_2')
+            self.assertEqual(runner._click.call_args.kwargs['decision']['chosen_option'], 2)
+            runner._click_named.assert_not_called()
+            runner._click.reset_mock()
+            # Even if the better button matches, the other must also be verified.
+            runner.vision.ocr.line.side_effect = lambda _, box: [Hit(second, .99, (0, 0))]
+            with self.assertRaisesRegex(ReadError, '无法在已标定的事件按钮核对'):
+                runner._event(image, page)
+            self.assertEqual([c.args[2] for c in runner._click.call_args_list], ['effects', 'next'])
+
     def test_text_anchor_requires_unique_exact_high_confidence_text_and_template(self):
         image = Image.new('RGB', (120, 200), 'white')
         crop = [.05, .05, .2, .15]
