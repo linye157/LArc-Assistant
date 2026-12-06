@@ -108,8 +108,9 @@ class RecoveryTests(unittest.TestCase):
 
     def test_rank_popup_requires_a_race_context(self):
         runner, window, _ = test_core.RunnerTest().runner()
-        with self.assertRaisesRegex(ReadError, '没有对应的局内赛事'):
-            runner._simple_page(window.capture(), 'flow_race_rank_other')
+        for page in ('flow_race_rank', 'flow_race_rank_other'):
+            with self.assertRaisesRegex(ReadError, '没有对应的局内赛事'):
+                runner._simple_page(window.capture(), page)
         self.assertFalse(window.actions)
 
     def test_event_scroll_match_preserves_effect_signs(self):

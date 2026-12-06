@@ -133,9 +133,14 @@ class Session:
                       and saved.get("runtime", {}).get("_pending_turn") == saved["state"]["turn"]):
                     # A newly calibrated event may identify a previously unknown frame.
                     matches = same_signature(saved["signature"], image, threshold=.025)
-                elif (saved.get("signature") and saved["page"] is None and page in {"flow_race_rank_other", "flow_final_arc_intro_gold"}
+                elif (saved.get("signature") and saved["page"] is None and page in {
+                          "flow_race_rank", "flow_race_rank_other", "flow_final_arc_intro_gold"}
                       and planned and planned.get("turn") == saved["state"]["turn"]
                       and saved.get("runtime", {}).get("_race_selected")):
+                    matches = same_signature(saved["signature"], image, threshold=.025)
+                elif (saved.get("signature") and saved["page"] is None and page == "flow_race_rank"
+                      and saved.get("runtime", {}).get("_representative_race")
+                      and saved.get("runtime", {}).get("_pending_turn") == saved["state"]["turn"]):
                     matches = same_signature(saved["signature"], image, threshold=.025)
                 elif saved.get("image"):
                     source = self.checkpoint.parent / saved["id"] / saved["image"]

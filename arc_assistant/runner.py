@@ -677,7 +677,7 @@ class Runner:
         if page in {"flow_skill_evolutions", "flow_skill_evolutions_confirm"}:
             self._evolve_skills(image, page)
             return
-        if (page in {"flow_race_rank_2", "flow_race_rank_other"}
+        if (page in {"flow_race_rank", "flow_race_rank_2", "flow_race_rank_other"}
                 and not (self._race_open or self._representative_race)):
             raise ReadError("名次弹窗没有对应的局内赛事，未点击")
         if page in {"flow_final_arc_intro", "flow_final_arc_intro_gold"} and not (
