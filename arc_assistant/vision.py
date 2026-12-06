@@ -330,7 +330,10 @@ class Vision:
         spec = self.pages[page].get("targets", {}).get(key)
         if not spec:
             raise ReadError(f"{page} 缺少点击目标 {key}")
-        if "reference" in spec or "references" in spec:
+        if spec.get("mode") == "line":
+            if not spec.get("labels") or not self._matches_text_anchor(image, spec):
+                raise ReadError(f"{page} 的 {key} 未显示预期按钮文字")
+        elif "reference" in spec or "references" in spec:
             references = spec["references"] if "references" in spec else (spec["reference"],)
             if not any(template_matches(image, ref, spec.get("tolerance", .12)) for ref in references):
                 if "labels" in spec:

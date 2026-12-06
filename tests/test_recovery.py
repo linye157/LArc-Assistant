@@ -215,6 +215,20 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaises(ReadError):
                 vision.identify(image)
 
+    def test_line_target_clicks_only_exact_high_confidence_text(self):
+        image = Image.new('RGB', (120, 200), 'white')
+        box = [.4, .8, .6, .9]
+        spec = {'box': box, 'labels': ['点击'], 'mode': 'line'}
+        ocr = Mock()
+        vision = Vision({'pages': {'rank': {'targets': {'next': spec}}}}, ocr)
+        ocr.line.return_value = [Hit('点击', .99, (60, 171))]
+        self.assertEqual(vision.target(image, 'rank', 'next'), (60, 170))
+        for text, score in [('点击', .7), ('点击参赛', .99)]:
+            ocr.line.return_value = [Hit(text, score, (60, 170))]
+            with self.assertRaisesRegex(ReadError, '预期按钮文字'):
+                vision.target(image, 'rank', 'next')
+        ocr.scan.assert_not_called()
+
     def test_evolution_rows_use_header_offsets_and_radio_colors(self):
         image = Image.new('RGB', (649, 1153), 'white')
         draw = ImageDraw.Draw(image)
