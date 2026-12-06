@@ -740,6 +740,21 @@ class AndroidAndResumeTest(unittest.TestCase):
             self.assertNotEqual(signature(), signature(name=variant, level=45))
             self.assertNotEqual(signature(), signature(name=variant, source="borrow"))
 
+    def test_deck_identity_normalizes_only_the_observed_urara_pairs(self):
+        from arc_assistant.session import deck_signature
+
+        card = {"name": "春乌拉拉", "title": "乌~的休息日", "level": 50, "source": "own"}
+
+        def signature(**overrides):
+            return deck_signature(Career("larc", "西野花", "示例服装", ({**card, **overrides},), "pace"))
+
+        for name, title in (("春乌拉", "乌~的休息日"), ("春乌拉荘", "乌荘的休息日")):
+            self.assertEqual(signature(), signature(name=name, title=title))
+            self.assertNotEqual(signature(), signature(name=name, title="其他协助卡"))
+            self.assertNotEqual(signature(), signature(name=name, title=title, level=45))
+            self.assertNotEqual(signature(), signature(name=name, title=title, source="borrow"))
+        self.assertNotEqual(signature(), signature(name="其他角色", title="乌荘的休息日"))
+
     def test_skill_draft_recovery_requires_a_consistent_balance_sequence(self):
         import json
         runner = Runner(TestWindow(), TestVision(), {}, None, load_races()[0], lambda: False, lambda *a: None)
