@@ -106,6 +106,15 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(runner._skill_batch['remaining'], 150)
         runner._click.assert_called_once_with(image, 'skills', 'confirm')
 
+    def test_straight_speed_upgrade_is_not_planned_alongside_its_base(self):
+        runner, _, _ = test_core.RunnerTest().runner()
+        state = State(67, dict.fromkeys(STATS, 900), 40)
+        catalog = {entry['name']: entry for entry in read_json(DATA / 'skills.json')}
+        base, upgrade = catalog['直线能手'], catalog['迅疾如风']
+        self.assertEqual(upgrade['replaces'], base['name'])
+        offers = [{**base, 'cost': 119}, {**upgrade, 'cost': 289}]
+        self.assertEqual(len(recommend_skills(offers, set(), 500, state, runner.plan, runner.race)), 1)
+
     def test_rank_popup_requires_a_race_context(self):
         runner, window, _ = test_core.RunnerTest().runner()
         for page in ('flow_race_rank', 'flow_race_rank_other'):

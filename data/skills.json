@@ -476,8 +476,17 @@
   },
   {
     "name": "直线能手",
+    "family": "直线速度",
     "kind": "mid_speed",
     "reliability": 0.84
+  },
+  {
+    "name": "迅疾如风",
+    "family": "直线速度",
+    "replaces": "直线能手",
+    "kind": "mid_speed",
+    "reliability": 0.84,
+    "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
   },
   {
     "name": "先走一步！",
