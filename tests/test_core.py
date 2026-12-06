@@ -713,10 +713,11 @@ class AndroidAndResumeTest(unittest.TestCase):
         def signature(**overrides):
             return deck_signature(Career("larc", "青竹回忆", "示例服装", ({**card, **overrides},), "late"))
 
-        self.assertEqual(signature(), signature(name="目日拉莫娜"))
-        self.assertNotEqual(signature(), signature(name="目日拉莫娜", title="其他协助卡"))
-        self.assertNotEqual(signature(), signature(name="目日拉莫娜", level=45))
-        self.assertNotEqual(signature(), signature(name="目日拉莫娜", source="borrow"))
+        for variant in ("目日拉莫娜", "日日拉臭娜"):
+            self.assertEqual(signature(), signature(name=variant))
+            self.assertNotEqual(signature(), signature(name=variant, title="其他协助卡"))
+            self.assertNotEqual(signature(), signature(name=variant, level=45))
+            self.assertNotEqual(signature(), signature(name=variant, source="borrow"))
 
     def test_skill_draft_recovery_requires_a_consistent_balance_sequence(self):
         import json
