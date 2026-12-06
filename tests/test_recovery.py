@@ -4,11 +4,11 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw
 
-from arc_assistant.data import STATS
+from arc_assistant.data import DATA, STATS, read_json
 from arc_assistant.events import effect_signature
 from arc_assistant.evolutions import (EVOLUTION_CONFIRM, EVOLUTION_SELECT, EvolutionRow,
                                       evolution_pairs, read_evolution_rows)
-from arc_assistant.planner import State
+from arc_assistant.planner import State, recommend_skills
 from arc_assistant.vision import Hit, ReadError, Vision, template_for
 import test_core
 
@@ -61,6 +61,31 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ReadError, '不在本局已学技能和方案规则中'):
                 runner._evolve_skills(window.capture(), EVOLUTION_SELECT)
         self.assertEqual(len(window.actions), 3)
+
+    def test_outside_overtake_upgrade_shares_family_and_recovers_existing_draft(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.state = State(67, dict.fromkeys(STATS, 900), 40)
+        entries = {entry['name']: entry for entry in read_json(DATA / 'skills.json')}
+        upgrade, base = '登天之龙', '准备外道超越'
+        catalog = {name: entries[name] for name in (upgrade, base)}
+        offers = [{**catalog[name], 'cost': 100} for name in (upgrade, base)]
+        self.assertEqual(entries[upgrade]['replaces'], base)
+        self.assertEqual(len(recommend_skills(offers, set(), 250, runner.state, runner.plan, runner.race)), 1)
+
+        image = window.capture()
+        runner._skill_draft = {'choices': offers, 'points_before': 250, 'remaining': 150, 'picked': [upgrade]}
+        runner._skill_frames = lambda *_: [image]
+        runner.vision.visible_skills = Mock(return_value=[])
+        runner._skill_row_is_acquired = Mock(return_value=False)
+        runner._click = Mock()
+        with self.assertRaisesRegex(ReadError, '没有重新定位全部待选技能'):
+            runner._continue_skill_draft(image, 'skills', catalog)
+        runner._click.assert_not_called()
+        runner._skill_row_is_acquired.return_value = True
+        runner._continue_skill_draft(image, 'skills', catalog)
+        self.assertEqual([entry['name'] for entry in runner._skill_batch['choices']], [upgrade])
+        self.assertEqual(runner._skill_batch['remaining'], 150)
+        runner._click.assert_called_once_with(image, 'skills', 'confirm')
 
     def test_rank_popup_requires_a_race_context(self):
         runner, window, _ = test_core.RunnerTest().runner()

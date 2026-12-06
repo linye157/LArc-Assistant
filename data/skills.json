@@ -206,9 +206,19 @@
   },
   {
     "name": "准备外道超越",
+    "family": "外道超越",
     "kind": "late_speed",
     "style": "late",
     "reliability": 0.58
+  },
+  {
+    "name": "登天之龙",
+    "family": "外道超越",
+    "replaces": "准备外道超越",
+    "kind": "mid_speed",
+    "style": "late",
+    "reliability": 0.7,
+    "source": "https://wiki.biligame.com/umamusume/简中技能速查表"
   },
   {
     "name": "最后冲刺",
