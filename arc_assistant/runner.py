@@ -638,14 +638,24 @@ class Runner:
         if any(base not in learned or name != normalized(approved.get(base, "")) for base, name in pairs):
             raise ReadError("有进化候选不在本局已学技能和方案规则中，未提交进化")
         if page == EVOLUTION_SELECT:
-            for i, row in enumerate(rows):
-                if not row.selected:
+            for i in range(len(rows)):
+                if not rows[i].selected:
                     self._check()
-                    self.window.click(row.radio)
-                    self._wait(self.settle)
-                    image, _ = self._take({page}, timeout=8)
-                    rows = read_evolution_rows(image, self.vision, page)
-                    if evolution_pairs(rows) != pairs or not all(r.selected for r in rows[:i + 1]):
+                    self.window.click(rows[i].radio)
+                    # The radio's animation can outlast a single capture. Re-read only;
+                    # never click again if the button still looks unselected.
+                    for _ in range(4):
+                        self._wait(max(self.settle, .35))
+                        image, _ = self._take({page}, timeout=8)
+                        try:
+                            rows = read_evolution_rows(image, self.vision, page)
+                        except ReadError:
+                            continue
+                        if evolution_pairs(rows) != pairs:
+                            raise ReadError("进化选项在选择后发生变化，未提交进化")
+                        if all(r.selected for r in rows[:i + 1]):
+                            break
+                    else:
                         raise ReadError("未核实技能进化的选中状态，未提交进化")
             if not all(row.selected for row in rows):
                 raise ReadError("有进化选项未选中，未提交进化")

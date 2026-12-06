@@ -50,7 +50,7 @@ class RecoveryTests(unittest.TestCase):
         with patch('arc_assistant.runner.read_evolution_rows', return_value=confirmed):
             with self.assertRaisesRegex(ReadError, '确认页与程序已核实'):
                 runner._evolve_skills(window.capture(), EVOLUTION_CONFIRM)
-        with patch('arc_assistant.runner.read_evolution_rows', side_effect=[start, first, selected, confirmed]), patch(
+        with patch('arc_assistant.runner.read_evolution_rows', side_effect=[start, start, first, selected, confirmed]), patch(
                 'arc_assistant.runner.enabled_evolution_submit', return_value=(40, 200)):
             runner._evolve_skills(window.capture(), EVOLUTION_SELECT)
             runner._evolve_skills(window.capture(), EVOLUTION_CONFIRM)
@@ -62,6 +62,24 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ReadError, '不在本局已学技能和方案规则中'):
                 runner._evolve_skills(window.capture(), EVOLUTION_SELECT)
         self.assertEqual(len(window.actions), 3)
+
+    def test_evolution_does_not_repeat_click_or_submit_if_radio_stays_unselected(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.state = State(67, dict.fromkeys(STATS, 1000), 90)
+        runner._settling_skills = True
+        runner.plan.evolutions['原技能'] = '进化技能'
+        runner._learned_skills = {'原技能'}
+        window.click = window.actions.append
+        runner._take = Mock(return_value=(window.capture(), EVOLUTION_SELECT))
+        runner._wait = Mock()
+        runner._expect_next = Mock()
+        with patch('arc_assistant.runner.read_evolution_rows', return_value=[
+                EvolutionRow('原技能', '进化技能', (25, 60), False)]):
+            with self.assertRaisesRegex(ReadError, '未核实技能进化的选中状态'):
+                runner._evolve_skills(window.capture(), EVOLUTION_SELECT)
+        self.assertEqual(window.actions, [(25, 60)])
+        self.assertEqual(runner._take.call_count, 4)
+        runner._expect_next.assert_not_called()
 
     def test_outside_overtake_upgrade_shares_family_and_recovers_existing_draft(self):
         runner, window, _ = test_core.RunnerTest().runner()
