@@ -773,14 +773,17 @@ class Runner:
 
     def _match_event_rows(self, image, page, labels):
         """Re-read each calibrated button as a single line when OCR splits a label."""
-        targets = self.vision.pages[page]["targets"]
+        page_spec = self.vision.pages[page]
+        targets = page_spec["targets"]
+        left, _, right, _ = page_spec["regions"]["options"]
         rows = [(self.vision.target(image, page, key), key, spec["box"])
                 for key, spec in targets.items() if key.startswith("choice_")]
         rows.sort(key=lambda row: row[0][1])
         if len(rows) != len(labels) or any(a[0][1] >= b[0][1] for a, b in zip(rows, rows[1:])):
             raise ReadError("无法核对事件按钮的数量或顺序")
         for (_, _, box), label in zip(rows, labels):
-            hits = self.vision.ocr.line(image, box)
+            # A button's anchor covers only the stable middle; its label can extend past it.
+            hits = self.vision.ocr.line(image, (left, box[1], right, box[3]))
             if len(hits) != 1 or hits[0].confidence < .75 or normalized(hits[0].text) != normalized(label):
                 raise ReadError(f"无法在已标定的事件按钮核对 {label}")
         return [key for _, key, _ in rows]
