@@ -544,22 +544,29 @@ class RunnerTest(unittest.TestCase):
             runner._race(window.capture(), "race")
         self.assertFalse(window.actions)
 
-    def test_debut_fallback_confirms_exact_narrow_banner_name(self):
-        runner, window, _ = self.runner()
-        runner._race_open = {"turn": 12, "name": "出道战", "aliases": ["初级新人战"]}
-        runner._race_selected = True
-        narrow = [.6, .22, .8, .29]
-        runner.vision.pages["race"] = {"fields": {"selected_name": [0, 0, 1, 1],
-                                                   "debut_selected_name": narrow}}
-        runner.vision.fields = lambda *a: {"selected_name": [Hit("初级新人战 KYOTO", .99, (0, 0))]}
-        runner.vision.text = Vision.text
-        runner.vision.ocr = type("RaceOCR", (), {"scan": lambda _, im, box: [
-            Hit("初级新人战" if box == narrow else "其他赛事", .99, (0, 0))]})()
-        runner._take = lambda *a, **kw: (window.capture(), "race")
-        runner._click = lambda im, page, target, **kw: window.actions.append(target)
-        runner._expect_next = lambda *a, **kw: None
-        runner._race(window.capture(), "race")
-        self.assertEqual(window.actions, ["enter"])
+    def test_race_fallback_confirms_exact_narrow_banner_name(self):
+        for turn, name, alias, extra in ((12, "出道战", "初级新人战", "KYOTO"),
+                                          (29, "弥生奖", "弥生奖", "NAKA AKATAM")):
+            with self.subTest(name=name):
+                runner, window, _ = self.runner()
+                runner._race_open = {"turn": turn, "name": name, "aliases": [alias]}
+                runner._race_selected = True
+                narrow = [.6, .22, .8, .29]
+                runner.vision.pages["race"] = {"fields": {"selected_name": [0, 0, 1, 1],
+                                                           "debut_selected_name": narrow}}
+                runner.vision.fields = lambda *a: {"selected_name": [Hit(f"{alias} {extra}", .99, (0, 0))]}
+                runner.vision.text = Vision.text
+                runner.vision.ocr = type("RaceOCR", (), {"scan": lambda _, im, box: [
+                    Hit(alias if box == narrow else "其他赛事", .99, (0, 0))]})()
+                runner._take = lambda *a, **kw: (window.capture(), "race")
+                runner._click = lambda im, page, target, **kw: window.actions.append(target)
+                runner._expect_next = lambda *a, **kw: None
+                runner._race(window.capture(), "race")
+                self.assertEqual(window.actions, ["enter"])
+                runner.vision.ocr.scan = lambda *a: [Hit("其他赛事", .99, (0, 0))]
+                with self.assertRaisesRegex(ReadError, "选中赛事名称与计划不一致"):
+                    runner._race(window.capture(), "race")
+                self.assertEqual(window.actions, ["enter"])
 
     def test_aptitude_upgrade_waits_for_the_correct_result(self):
         for aptitude, level, expected in (

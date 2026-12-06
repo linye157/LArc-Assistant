@@ -967,9 +967,9 @@ class Runner:
                 title = self.vision.text(self.vision.fields(refreshed, page, ("selected_name",)).get("selected_name", ()))
                 observed = normalized(title)
                 expected = {normalized(n) for n in self._race_open["aliases"]}
-                # The wide banner can pick up the track signage behind the two-line debut title.
+                # On these verified banners the wide crop can also read track signage.
                 if (observed not in expected and (self._race_open.get("turn") == 12
-                        or self._race_open.get("name") == "经典级零胜战")
+                        or self._race_open.get("name") in {"经典级零胜战", "弥生奖"})
                         and (debut := self.vision.pages[page]["fields"].get("debut_selected_name"))):
                     narrower = self.vision.text(self.vision.ocr.scan(refreshed, debut))
                     if normalized(narrower) in expected:
