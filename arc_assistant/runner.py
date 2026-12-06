@@ -827,7 +827,9 @@ class Runner:
                     if len(visible) != expected or len(set(visible)) != expected:
                         raise ReadError("无法核对滚动效果列表对应的选项")
                     bounded = {}
-                    for _ in range(10):
+                    # Keep adjacent headings on-screen together when possible: a larger
+                    # swipe can crop away the middle option before its end is observed.
+                    for _ in range(20):
                         at_end = bool(rows and rows[-1] >= height - 12)
                         for label, effect in sections if at_end else sections[:-1]:
                             key = normalized(label)
@@ -839,7 +841,7 @@ class Runner:
                             break
                         x1, y1, x2, y2 = pixel_box(details, regions["effects"])
                         self._check()
-                        self.window.scroll(((x1+x2)//2, (y1+y2)//2), -230)
+                        self.window.scroll(((x1+x2)//2, (y1+y2)//2), -90)
                         self._wait(max(self.settle, .45))
                         details, effect_page = self._take({effect_page})
                         rows, height = thumb_rows(details)

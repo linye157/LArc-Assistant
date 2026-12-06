@@ -72,6 +72,56 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotEqual(effect_signature('体力+10'), effect_signature('体力−10'))
         self.assertEqual(effect_signature('体力 ＋１０'), effect_signature('体力+10'))
 
+    def test_tall_event_preserves_middle_option_when_scrolling(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.state = State(7, dict.fromkeys(STATS, 120), 49)
+        page, effects_page = 'event_3', 'flow_event_effects_tall'
+        snapshot = window.capture()
+        runner.vision.pages[page] = {'regions': {'options': [0, 0, .9, 1]}, 'targets': {
+            'choice_1': {}, 'choice_2': {}, 'choice_3': {}, 'effects': {}}}
+        runner.vision.pages[effects_page] = {'regions': {'effects': [0, 0, .9, 1], 'scrollbar': [.9, 0, 1, 1]}}
+
+        def frame(first, last):
+            image = Image.new('RGB', (120, 200), 'white')
+            ImageDraw.Draw(image).rectangle((108, first, 119, last), fill=(125, 120, 142))
+            return image
+
+        top, middle, end = frame(4, 120), frame(34, 150), frame(80, 196)
+        one, two, three = ('甲', '速度+5'), ('乙', '速度+30'), ('丙', '速度+1')
+        sections = {id(top): [one, two], id(middle): [two, ('丙', '')], id(end): [three]}
+        current = top
+
+        def swipe(point, delta):
+            nonlocal current
+            # A coarse swipe jumps past the second heading, as on the calibrated dialog.
+            current = middle if current is top and abs(delta) <= 100 else end
+
+        window.scroll = swipe
+        runner._wait = Mock()
+        runner._take = lambda expected: (current, effects_page) if effects_page in expected else (snapshot, page)
+        runner.vision.fields = Mock(return_value={'title': [Hit('测试事件', .99, (10, 10))]})
+        runner.vision.text = Vision.text
+        runner.vision.ocr = Mock()
+        options = [Hit(name, .99, (10, idx * 40)) for idx, (name, _) in enumerate((one, two, three), 1)]
+        runner.vision.ocr.scan.return_value = options
+        runner.vision.named_target = lambda *args: next(h.point for h in options if h.text == args[-1][0])
+        runner._click = Mock()
+        runner._click_named = Mock()
+        runner._available = Mock(return_value=True)
+        runner._reject_unchanged = Mock()
+        with patch('arc_assistant.runner.event_sections', side_effect=lambda image, *_: sections[id(image)]):
+            runner._event(snapshot, page)
+            self.assertEqual(runner._click_named.call_args.args[2], ('乙',))
+            self.assertEqual(runner._click_named.call_args.kwargs['decision']['option_effects'],
+                             ['速度+5', '速度+30', '速度+1'])
+            # Never choose if the middle option still lacks a bounded read.
+            current = top
+            sections[id(middle)] = [('乙', ''), ('丙', '')]
+            runner._click_named.reset_mock()
+            with self.assertRaisesRegex(ReadError, '选项效果未完整显示 3 组结果'):
+                runner._event(snapshot, page)
+            runner._click_named.assert_not_called()
+
     def test_text_anchor_requires_unique_exact_high_confidence_text_and_template(self):
         image = Image.new('RGB', (120, 200), 'white')
         crop = [.05, .05, .2, .15]
