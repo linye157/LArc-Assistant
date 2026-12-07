@@ -734,7 +734,7 @@ class AndroidAndResumeTest(unittest.TestCase):
         def signature(**overrides):
             return deck_signature(Career("larc", "青竹回忆", "示例服装", ({**card, **overrides},), "late"))
 
-        for variant in ("目日拉莫娜", "日日拉臭娜"):
+        for variant in ("目日拉莫娜", "日日拉臭娜", "自白拉莫娜"):
             self.assertEqual(signature(), signature(name=variant))
             self.assertNotEqual(signature(), signature(name=variant, title="其他协助卡"))
             self.assertNotEqual(signature(), signature(name=variant, level=45))
@@ -748,7 +748,8 @@ class AndroidAndResumeTest(unittest.TestCase):
         def signature(**overrides):
             return deck_signature(Career("larc", "西野花", "示例服装", ({**card, **overrides},), "pace"))
 
-        for name, title in (("春乌拉", "乌~的休息日"), ("春乌拉荘", "乌荘的休息日"),
+        for name, title in (("春乌拉拉", "乌拉拉~的休息日"), ("春乌拉拉", "马拉拉~的休息日"),
+                            ("春乌拉", "乌~的休息日"), ("春乌拉荘", "乌荘的休息日"),
                             ("春乌拉荘", "乌拉的休息日"), ("春乌拉荘", "乌~的休息日"),
                             ("春马拉拉", "乌荘~的休息日］")):
             self.assertEqual(signature(), signature(name=name, title=title))
