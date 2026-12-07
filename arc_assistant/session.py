@@ -34,7 +34,8 @@ def deck_signature(career):
         if title == "璨烂" and name in {"目日拉莫娜", "日日拉臭娜"}:
             name = "目白拉莫娜"
         if (name, title) in {("春乌拉", "乌的休息日"), ("春乌拉荘", "乌荘的休息日"),
-                             ("春乌拉荘", "乌拉的休息日"), ("春乌拉荘", "乌的休息日")}:
+                             ("春乌拉荘", "乌拉的休息日"), ("春乌拉荘", "乌的休息日"),
+                             ("春马拉拉", "乌荘的休息日")}:
             name, title = "春乌拉拉", "乌的休息日"
         return name, title, card["level"], card["source"]
 
