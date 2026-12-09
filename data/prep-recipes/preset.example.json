@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "profile": "../profiles/kyoto-3200-kitasan-front.json",
+  "profile_identity": "kyoto-3200-kitasan-front:cdea6cc7490f",
+  "parents": [
+    {
+      "name": "示例亲本1",
+      "costume": "示例服装1",
+      "unique": "示例固有1",
+      "source": "own",
+      "rating": 21000,
+      "blue": "stamina",
+      "blue_stars": 3,
+      "red": "长距离",
+      "red_stars": 3,
+      "lineage_red_stars": 9,
+      "unique_stars": 3
+    },
+    {
+      "name": "示例亲本2",
+      "costume": "示例服装2",
+      "unique": "示例固有2",
+      "source": "borrow",
+      "rating": 22000,
+      "blue": "power",
+      "blue_stars": 3,
+      "red": "长距离",
+      "red_stars": 3,
+      "lineage_red_stars": 9,
+      "unique_stars": 3
+    }
+  ],
+  "deck": [
+    {
+      "name": "示例协助角色1",
+      "title": "示例协助卡1",
+      "level": 50,
+      "type": "speed",
+      "source": "own"
+    },
+    {
+      "name": "示例协助角色2",
+      "title": "示例协助卡2",
+      "level": 50,
+      "type": "speed",
+      "source": "own"
+    },
+    {
+      "name": "示例协助角色3",
+      "title": "示例协助卡3",
+      "level": 50,
+      "type": "guts",
+      "source": "own"
+    },
+    {
+      "name": "示例协助角色4",
+      "title": "示例协助卡4",
+      "level": 40,
+      "type": "friend",
+      "source": "own"
+    },
+    {
+      "name": "示例协助角色5",
+      "title": "示例协助卡5",
+      "level": 50,
+      "type": "wisdom",
+      "source": "own"
+    },
+    {
+      "name": "示例协助角色6",
+      "title": "示例协助卡6",
+      "level": 50,
+      "type": "stamina",
+      "source": "borrow"
+    }
+  ],
+  "parent_search": {
+    "red": "长距离",
+    "unique": "示例固有2",
+    "min_red_stars": 3,
+    "min_lineage_red_stars": 8,
+    "min_unique_stars": 3,
+    "preferred_blue": [
+      "stamina",
+      "power",
+      "speed"
+    ]
+  },
+  "opening_aptitude": {
+    "surface": "A",
+    "distance": "A",
+    "style": "A"
+  },
+  "compatibility": "◎",
+  "max_rental_coins": 15000
+}

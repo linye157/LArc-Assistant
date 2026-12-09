@@ -8,6 +8,7 @@ from pathlib import Path
 from .android import AndroidWindow
 from .data import DATA, ROOT, STYLE, Race, race_matches, read_json, search_wiki
 from .profiles import load_profile
+from .recipes import load_recipe
 from .runner import Runner
 from .session import Session
 from .vision import ReadError, Vision
@@ -18,6 +19,8 @@ def main():
     parser = argparse.ArgumentParser(description="雷电局内养成验证 · 只连接手动建立的养成局")
     parser.add_argument("--race", help="目标赛事；不指定方案时默认中山大奖赛")
     parser.add_argument("--profile", type=Path, help="使用已核实的本地方案 JSON")
+    parser.add_argument("--recipe", type=Path, help="从开局配方绑定方案和六卡校验")
+    parser.add_argument("--supervise", action="store_true", help="已提交行动和已标定赛后页面延长只读等待，不自动重试")
     parser.add_argument("--check-profile", type=Path, help="离线校验方案和触发前置，不连接雷电")
     parser.add_argument("--quiet", action="store_true", help="仅打印回合、暂停原因和结算；详细数据仍写 JSON")
     parser.add_argument("--screenshots", action="store_true", help="调试时保留证据截图，默认不写图片")
@@ -44,11 +47,19 @@ def main():
             print(f"已校验 {check.identity} · {check.character} · {check.race.description} · {STYLE[check.style]}")
             print(f"五维目标：{check.targets}；技能 {len(check.skills)}；事件 {len(check.events)}")
             return 0
-        if args.refresh_profile and not (args.resume and args.profile):
+        if args.refresh_profile and not (args.resume and (args.profile or args.recipe)):
             parser.error("--refresh-profile 必须与 --resume 和 --profile 一起使用")
-        if args.profile and (args.race or args.race_json or args.style):
-            parser.error("--profile 已包含赛事和跑法，不能同时传 --race、--race-json 或 --style")
-        profile = load_profile(args.profile) if args.profile else None
+        if args.profile and args.recipe:
+            parser.error("--profile 与 --recipe 只能选择一个")
+        if (args.profile or args.recipe) and (args.race or args.race_json or args.style):
+            parser.error("方案已包含赛事和跑法，不能同时传 --race、--race-json 或 --style")
+        recipe = load_recipe(args.recipe) if args.recipe else None
+        profile = recipe.profile if recipe else load_profile(args.profile) if args.profile else None
+        checkpoint = args.output / "current.json"
+        if args.resume and not checkpoint.is_file():
+            parser.error("找不到本局断点；续跑不会创建新记录")
+        if not (args.resume or args.inspect or args.preview) and checkpoint.exists():
+            parser.error("运行目录已有断点；请续跑或使用新的运行目录")
         query = args.race or "中山大奖赛"
         style = profile.style if profile else args.style or "late"
         matches = ([profile.race] if profile else [Race(**read_json(args.race_json))] if args.race_json
@@ -99,8 +110,8 @@ def main():
 
     runner = ValidationRunner(window, vision, scenario, None, matches[0], lambda: time.monotonic() >= deadline,
                               report, max_failure=8, settle=getattr(window, "settle", .48),
-                              review_skills=args.review_skills)
-    session = Session(runner, style, args.output / "current.json", profile=profile, screenshots=args.screenshots)
+                              review_skills=args.review_skills, transition_wait=150 if args.supervise else 0)
+    session = Session(runner, style, checkpoint, profile=profile, screenshots=args.screenshots, recipe=recipe)
     try:
         window.bring_to_front()
         session.prepare(resume=args.resume, track=not (args.inspect or args.preview),

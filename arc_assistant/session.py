@@ -61,13 +61,14 @@ def same_screen(reference, image, threshold=.12):
 
 
 class Session:
-    def __init__(self, runner, style, checkpoint=DEFAULT_CHECKPOINT, *, profile=None, screenshots=False):
+    def __init__(self, runner, style, checkpoint=DEFAULT_CHECKPOINT, *, profile=None, screenshots=False, recipe=None):
         self.runner, self.style, self.checkpoint = runner, style, Path(checkpoint)
         self.career = None
         self.directory = None
         self.track = True
         self.device = getattr(runner.window, "identity", None)
         self.profile = profile
+        self.recipe = recipe
         self.profile_identity = profile.identity if profile else None
         self.screenshots = screenshots
 
@@ -104,6 +105,8 @@ class Session:
         if page in HOME_PAGES:
             # Inspect the current deck again, even when a session is selected for resume.
             self.career = read_career(r, self.style)
+            if self.recipe:
+                self.recipe.verify_career(self.career)
             image, page = r._take(HOME_PAGES)
             current = r.vision.home(image, page)
             if resume and saved:
@@ -161,6 +164,8 @@ class Session:
                 if not matches:
                     raise ReadError("中断画面和当前页面不一致；请回到育成主界面后核对续跑")
             self.career = Career(**saved["career"])
+            if self.recipe:
+                self.recipe.verify_career(self.career)
             r.state = State(**saved["state"])
             self._restore(saved, same_turn=True)
             if page == "skills" and r._settling_skills and not (r._skill_batch or r._skill_draft):
@@ -231,7 +236,7 @@ class Session:
         if tag in {"state", "status", "finish"}:
             write_json(self.directory / "progress.json", {"type": tag, "data": value,
                        "observed_turn": self.runner.state.turn if self.runner.state else None})
-        if tag in {"session", "state", "candidates", "decision", "verified", "skill_plan", "finish", "observation", "status"}:
+        if tag in {"session", "state", "candidates", "decision", "verified", "skill_plan", "finish", "observation", "status", "transition"}:
             with (self.directory / "decisions.jsonl").open("a", encoding="utf-8") as trace:
                 trace.write(json.dumps({"type": tag,
                                         "time": datetime.now().astimezone().isoformat(timespec="seconds"),

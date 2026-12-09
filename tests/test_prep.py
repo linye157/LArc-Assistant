@@ -1,0 +1,144 @@
+from dataclasses import replace
+from pathlib import Path
+import json
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+from PIL import Image
+
+from arc_assistant.data import DATA, STYLE
+from arc_assistant.prep import NEXT, POINTS, SIZE, _quote, prepare
+from arc_assistant.recipes import load_recipe, shortlist
+from arc_assistant.trace import summarize
+from arc_assistant.vision import Hit, ReadError
+import test_core
+
+EXAMPLE = DATA / 'prep-recipes' / 'preset.example.json'
+
+
+class RecipeTest(unittest.TestCase):
+    def setUp(self):
+        self.recipe = load_recipe(EXAMPLE)
+
+    def test_explicit_deck_and_profile_binding(self):
+        r = self.recipe
+        r.verify_career(r.career)
+        for actual in (replace(r.career, costume='其他'), replace(r.career, style='pace'),
+                       replace(r.career, deck=(*r.deck[:-1], {**r.deck[-1], 'level': 45})),
+                       replace(r.career, deck=(*r.deck[:-1], {**r.deck[-1], 'type': 'power'})),
+                       replace(r.career, deck=tuple(reversed(r.deck)))):
+            with self.assertRaises(ReadError):
+                r.verify_career(actual)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'example.local.json'
+            raw = json.loads(EXAMPLE.read_text(encoding='utf-8'))
+            raw['profile'] = str(r.profile_path.resolve())
+            for change in ({'profile_identity': 'wrong'}, {'deck': [raw['deck'][0]] * 6},
+                           {'parents': [raw['parents'][0]] * 2}, {'max_rental_coins': -1}):
+                path.write_text(json.dumps({**raw, **change}), encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    load_recipe(path)
+
+    def test_shortlist_hard_filters_then_prefers_three_star_blue(self):
+        r = self.recipe
+        same = r.parents[1]
+        rows = [{**same, 'blue': 'stamina', 'blue_stars': 2},
+                {**same, 'blue': 'stamina', 'red_stars': 2, 'lineage_red_stars': 8},
+                {**same, 'unique_stars': 2}, {**same, 'lineage_red_stars': 7},
+                {**same, 'blue': 'stamina'}, same, {**same, 'costume': '另一套'}]
+        self.assertEqual(shortlist(r, rows), [5, 6, 1])
+        card = r.support_search
+        self.assertEqual(shortlist(r, [{**card, 'level': 45}, card, {**card, 'title': '其他'}], support=True), [2])
+
+
+class PrepWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.recipe = load_recipe(EXAMPLE)
+        self.ocr = Mock()
+        self.ocr.scan.return_value = [Hit(name, .99, (322, 350)) for name in (
+            self.recipe.profile.character, self.recipe.profile.costume, STYLE[self.recipe.profile.style],
+            '是否消耗金币、训练值开始养成？')]
+        self.ocr.line.side_effect = lambda _frame, area: [Hit(
+            '100' if area[0] > .45 and area[0] < .57 else '70' if area[1] > .83 else '14,650', .99, (1, 1))]
+
+    def test_quote_checks_plain_tp_and_fee_cap(self):
+        img = Image.new('RGB', SIZE)
+        self.assertEqual(_quote(img, self.ocr, self.recipe)['rental_coins'], 14650)
+        with self.assertRaisesRegex(ReadError, '费用'):
+            _quote(img, self.ocr, replace(self.recipe, max_rental_coins=10000))
+        self.ocr.line.side_effect = [[Hit('100', .99, (1, 1))], [Hit('40', .99, (1, 1))]]
+        with self.assertRaisesRegex(ReadError, '30 TP'):
+            _quote(img, self.ocr, self.recipe)
+
+    def test_visible_preset_is_reused_and_quote_is_never_clicked(self):
+        phases = ['lobby', 'scenario', 'trainee', 'parents', 'deck', 'borrow', 'ready', 'quote']
+        images = [Image.new('RGB', SIZE) for _ in phases]
+        phase_of = dict(zip(map(id, images), phases))
+        window, ui = Mock(), Mock()
+        window.capture.side_effect = images
+        window.stop_requested.return_value = False
+        ui.phase.side_effect = lambda im, allowed: phase_of[id(im)] if phase_of[id(im)] in allowed else None
+        ui.find_loan.return_value = (78, 400)
+        result = prepare(window, ui, self.recipe, advance=True, ocr=self.ocr, report=lambda _: None)
+        self.assertEqual(result['tp_after'], 70)
+        self.assertEqual([call.args[0] for call in window.click.call_args_list],
+                         [POINTS[p] if p in POINTS else (78, 400) for p in phases[:-1]])
+        self.assertNotIn('quote', NEXT)
+
+    def test_unrelated_or_changed_screen_never_clicks_again(self):
+        window, ui = Mock(), Mock()
+        window.capture.return_value = Image.new('RGB', SIZE)
+        window.stop_requested.return_value = False
+        ui.phase.side_effect = ['lobby', None]
+        with self.assertRaises(ReadError):
+            prepare(window, ui, self.recipe, advance=True, clock=iter([0, 0, 15]).__next__, report=lambda _: None)
+        window.click.assert_called_once_with(POINTS['lobby'])
+        window.click.reset_mock()
+        ui.phase.side_effect = None
+        ui.phase.return_value = None
+        with self.assertRaises(ReadError):
+            prepare(window, ui, self.recipe, advance=False, clock=iter([0, 15]).__next__)
+        window.click.assert_not_called()
+
+
+class SupervisingTest(unittest.TestCase):
+    def test_transition_wait_accepts_late_home_without_replaying(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.transition_wait = 150
+        runner._take = Mock(return_value=(window.capture(), 'home'))
+        runner.report = Mock()
+        self.assertEqual(runner._await_transition(phase='turn_action', timeout=32, after_turn=24)[1], 'home')
+        runner._take.assert_called_once_with(None, timeout=150, skip=(), after_turn=24)
+        runner.report.assert_called_once()
+        self.assertFalse(window.actions)
+
+    def test_verified_race_schedule_clicks_once_even_if_it_does_not_advance(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.transition_wait = 150
+        page = 'flow_represent_schedule'
+        runner.vision.layout.setdefault('flow', {})[page] = [{'target': 'next', 'repeat': True}]
+        runner._available = Mock(return_value=True)
+        runner._click = Mock()
+        runner._take = Mock(side_effect=ReadError('超时'))
+        with self.assertRaisesRegex(ReadError, '超时'):
+            runner._simple_page(window.capture(), page)
+        runner._click.assert_called_once()
+        runner._take.assert_called_once_with(None, timeout=150, skip=(page,), after_turn=None)
+
+
+class TraceTest(unittest.TestCase):
+    def test_aggregates_without_revealing_decisions(self):
+        def row(t, tag, minute, second, **data):
+            return {"type": tag, "observed_turn": t, "time": f"2026-01-01T00:{minute:02}:{second:02}+08:00", "data": data}
+        result = summarize([
+            row(24, 'state', 0, 0), row(24, 'candidates', 0, 13),
+            row(24, 'decision', 0, 14, kind='turn_action', secret='private name'),
+            row(24, 'transition', 1, 12, phase='turn_action', seconds=58),
+            row(24, 'status', 1, 13, status='paused', reason='未识别界面 private name'),
+            row(25, 'state', 1, 14), row(25, 'state', 1, 15),
+        ])
+        self.assertEqual(result['scan_le_60s']['median_seconds'], 13)
+        self.assertEqual(result['commit_to_home_le_180s']['median_seconds'], 60)
+        self.assertEqual(result['pause_counts'], {'transition': 1})
+        self.assertNotIn('private name', str(result))

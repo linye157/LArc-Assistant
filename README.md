@@ -30,6 +30,10 @@ ADB 通过 Android 截图、触屏点击和滑动操作，不占用 Windows 鼠�
 
 也可在界面的「已备赛方案」里选示例或导入本地 JSON。续跑沿用同一个方案文件及版本并加 `--resume`；角色、跑法或方案不一致时暂停。若结算前只补充同一方案的事件或技能，可在命令行同时传入 `--resume --refresh-profile`；赛事、跑法、五维目标、训练权重和进化规则必须相同，版本变更会记入原日志。常驻程序专注于截图、识别和执行，运行时不连 Wiki、不调用 AI。`--quiet` 只打印升回合、暂停和结算，详细记录仍保存在 `decisions.jsonl`，查进度时读一份 `progress.json` 即可。 `--review-skills` 在自动购技后、提交育成结束之前停在游戏的结束确认页，便于核对实际已学的核心技能；确认后可去掉该参数并使用 `--resume`。现在默认不保留完整截图；续跑用小尺寸画面指纹，调试才加 `--screenshots`。项目 `verification/` 下的资料只留本机。
 
+### 重复开局：复用配方而不是重跑检索
+
+每个战马可保存 [开局配方示例](data/prep-recipes/preset.example.json) 对应的本地 JSON，将双亲、六卡和训练 profile 锁到同一配方。首次按 [备赛工作流](docs/prep-workflow.md) 核对借亲／借卡并保存界面参考；之后 `python -m arc_assistant.prep <配方> --prepare` 只跑已核实的开局路线，**停在最终确认，不扣 TP**。进局后用 `python -m arc_assistant.live --recipe <配方> --supervise ...`，复核当前编成并监督慢转场。`python -m arc_assistant.trace <decisions.jsonl>` 仅输出耗时和暂停计数。
+
 ## 策略与数据
 
 - 训练读取五项效果、失败率以及当前体力、群星赛和适应点等。评分会根据成品缺口和剩余回合调整，同一项超过成品目标的收益降权。海外适性为接下来的两场关键赛预留必需点数。

@@ -13,14 +13,22 @@ from .planner import Action, fits_skill, next_race, recommend_skills, score_acti
 from .vision import HOME_PAGES, ReadError, _skill_text, pixel_box, sane_number
 
 
+# On these verified pages, one click advances to a different screen. While waiting,
+# an unchanged page (or a rerender of it) is never a reason to click again.
+ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow_race_lineup",
+                           "flow_race_standings", "flow_goal_done", "flow_goal_list",
+                           "flow_represent_schedule", "flow_end_confirm"})
+
+
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
-                 max_failure=15, settle=.48, *, review_skills=False):
+                 max_failure=15, settle=.48, *, review_skills=False, transition_wait=0):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
         self.max_failure, self.settle = max_failure, settle
         self.review_skills = review_skills
+        self.transition_wait = transition_wait
         self.state = None
         self._pending_turn = None
         self._race_open = None
@@ -75,6 +83,22 @@ class Runner:
                     raise ReadError(f"第 {after_turn} 回合行动已提交，等待转场超时：{last_error}") from last_error
                 raise last_error
             self._wait(.17)
+
+    def _await_transition(self, expected=None, *, timeout=8, skip=(), after_turn=None, phase):
+        """Observe after an input, without replaying it or relaxing identity checks."""
+        budget = max(timeout, self.transition_wait)
+        started = time.monotonic()
+        try:
+            result = self._take(expected, timeout=budget, skip=skip, after_turn=after_turn)
+        except ReadError:
+            if self.transition_wait:
+                self.report("transition", {"phase": phase, "seconds": round(time.monotonic() - started, 2),
+                                           "status": "unresolved"})
+            raise
+        if self.transition_wait:
+            self.report("transition", {"phase": phase, "page": result[1],
+                                       "seconds": round(time.monotonic() - started, 2), "status": "observed"})
+        return result
 
     def _expect_next(self, expected=None, *, timeout=8, skip=()):
         self._next_observation = (*self._take(expected, timeout=timeout, skip=skip), time.monotonic())
@@ -758,7 +782,11 @@ class Runner:
             self._click(image, page, rule["target"], decision=decision)
         self._wait(rule.get("after_click", 0))
         self._flow_timeout = rule.get("timeout", 3)
-        if "after" in rule:
+        if self.transition_wait and page in ONE_SHOT_FLOWS:
+            expected = set(rule["after"]) if "after" in rule else None
+            observed = self._await_transition(expected, timeout=self._flow_timeout, skip=(page,), phase=page)
+            self._next_observation = (*observed, time.monotonic())
+        elif "after" in rule:
             self._expect_next(set(rule["after"]), timeout=self._flow_timeout)
         elif rule.get("repeat"):
             self._reject_unchanged(image, page, "界面尚未推进", timeout=self._flow_timeout)
@@ -1025,8 +1053,13 @@ class Runner:
                 image, page = self._take(timeout=self._flow_timeout)
             else:
                 # The on-device training animation can outlast the ordinary navigation timeout.
-                image, page = self._take(timeout=max(32, self._flow_timeout), skip=("training", "training_overseas", "ss"),
-                                         after_turn=self._pending_turn)
+                if self.transition_wait:
+                    image, page = self._await_transition(timeout=max(32, self._flow_timeout),
+                                                         skip=("training", "training_overseas", "ss"),
+                                                         after_turn=self._pending_turn, phase="turn_action")
+                else:
+                    image, page = self._take(timeout=max(32, self._flow_timeout), skip=("training", "training_overseas", "ss"),
+                                             after_turn=self._pending_turn)
             self._flow_timeout = 3
             if not continuous and transitions == 0 and page not in HOME_PAGES:
                 raise ReadError("单回合执行请从育成主界面启动")
