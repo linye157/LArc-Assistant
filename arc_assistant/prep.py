@@ -90,7 +90,11 @@ class PrepUI:
 
 def _quote(image, ocr, recipe):
     def number(x1, y1, x2, y2, limit):
-        return sane_number(ocr.line(image, box((x1, y1, x2, y2))), 0, limit)
+        area = box((x1, y1, x2, y2))
+        value = sane_number(ocr.line(image, area), 0, limit)
+        # A single blue zero can look like punctuation to line-only OCR.
+        # Re-read the same bounded cell; do not derive the price or balance.
+        return value if value is not None else sane_number(ocr.scan(image, area), 0, limit)
     names = [normalized(h.text) for h in ocr.scan(image, box((23, 273, 619, 397))) if h.confidence >= .76]
     expected = (recipe.profile.character, recipe.profile.costume, STYLE[recipe.profile.style])
     if any(normalized(name) not in names for name in expected):

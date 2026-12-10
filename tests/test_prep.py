@@ -125,6 +125,19 @@ class PrepWorkflowTest(unittest.TestCase):
         with self.assertRaisesRegex(ReadError, '30 TP'):
             _quote(img, self.ocr, self.recipe)
 
+    def test_quote_rechecks_unreadable_zero_without_inventing_a_balance(self):
+        image = Image.new('RGB', SIZE)
+        self.ocr.line.side_effect = [[Hit('30', .99, (1, 1))], [Hit('。', .9, (1, 1))],
+                                     [Hit('14,650', .99, (1, 1))]]
+        words = self.ocr.scan.return_value
+        self.ocr.scan.side_effect = [words, [Hit('0', .99, (1, 1))], words]
+        self.assertEqual(_quote(image, self.ocr, self.recipe),
+                         {'tp_before': 30, 'tp_after': 0, 'rental_coins': 14650})
+        self.ocr.line.side_effect = [[Hit('30', .99, (1, 1))], [Hit('。', .9, (1, 1))]]
+        self.ocr.scan.side_effect = [words, []]
+        with self.assertRaisesRegex(ReadError, '30 TP'):
+            _quote(image, self.ocr, self.recipe)
+
     def test_visible_preset_is_reused_and_quote_is_never_clicked(self):
         phases = ['lobby', 'scenario', 'trainee', 'parents', 'deck', 'borrow', 'ready', 'quote']
         images = [Image.new('RGB', SIZE) for _ in phases]
