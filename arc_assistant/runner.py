@@ -737,7 +737,7 @@ class Runner:
 
     def matches_race_details(self, image, race):
         """The tall race-details modal shares a template with representative entry."""
-        hits = self.vision.ocr.scan(image, (.22, .185, .78, .249))
+        hits = self.vision.ocr.scan(image, (.25, .15, .75, .28))
         aliases = {normalized(name) for name in race.get("aliases", ())}
         names = [normalized(hit.text) for hit in hits if hit.confidence >= .85]
         return len(names) == 1 and names[0] in aliases
