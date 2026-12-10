@@ -7,11 +7,12 @@ from pathlib import Path
 
 from .android import AndroidWindow
 from .data import DATA, ROOT, STYLE, Race, race_matches, read_json, search_wiki
+from .presentation import verify_fast_presentation
 from .profiles import load_profile
 from .recipes import load_recipe
 from .runner import Runner
 from .session import Session
-from .vision import ReadError, Vision
+from .vision import HOME_PAGES, ReadError, Vision
 from .windows import LDWindow, activate_dpi_awareness, windows
 
 
@@ -22,6 +23,7 @@ def main():
     parser.add_argument("--recipe", type=Path, help="从开局配方绑定方案和六卡校验")
     parser.add_argument("--supervise", action="store_true", help="已提交行动和已标定赛后页面延长只读等待，不自动重试")
     parser.add_argument("--fast-scan", action="store_true", help="流水线读取五张训练页；仍复读所选收益与风险")
+    parser.add_argument("--fast-presentation", action="store_true", help="在已核对的养成主页确认演出双箭头，不跳过决策校验")
     parser.add_argument("--check-profile", type=Path, help="离线校验方案和触发前置，不连接雷电")
     parser.add_argument("--quiet", action="store_true", help="仅打印回合、暂停原因和结算；详细数据仍写 JSON")
     parser.add_argument("--screenshots", action="store_true", help="调试时保留证据截图，默认不写图片")
@@ -125,8 +127,10 @@ def main():
     session = Session(runner, style, checkpoint, profile=profile, screenshots=args.screenshots, recipe=recipe)
     try:
         window.bring_to_front()
-        session.prepare(resume=args.resume, track=not (args.inspect or args.preview),
-                        refresh_profile=args.refresh_profile)
+        page = session.prepare(resume=args.resume, track=not (args.inspect or args.preview),
+                               refresh_profile=args.refresh_profile)
+        if args.fast_presentation and not (args.inspect or args.preview) and page in HOME_PAGES:
+            verify_fast_presentation(runner, runner._take(HOME_PAGES))
         if args.preview:
             runner.preview()
         elif not args.inspect:

@@ -18,7 +18,8 @@ from .vision import HOME_PAGES, ReadError, _skill_text, pixel_box, sane_number
 # an unchanged page (or a rerender of it) is never a reason to click again.
 ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow_race_lineup",
                            "flow_race_standings", "flow_goal_done", "flow_goal_list",
-                           "flow_represent_schedule", "flow_end_confirm"})
+                           "flow_represent_schedule", "flow_end_confirm", "flow_apt_confirm", "flow_apt_reward",
+                           "flow_race_summary"})
 
 
 class Runner:
@@ -780,7 +781,7 @@ class Runner:
         if page in {"flow_skill_evolutions", "flow_skill_evolutions_confirm"}:
             self._evolve_skills(image, page)
             return
-        if (page in {"flow_race_rank", "flow_race_rank_2", "flow_race_rank_other"}
+        if (page in {"flow_race_rank", "flow_race_rank_2", "flow_race_rank_other", "flow_race_summary"}
                 and not (self._race_open or self._representative_race)):
             raise ReadError("名次弹窗没有对应的局内赛事，未点击")
         if page in {"flow_final_arc_intro", "flow_final_arc_intro_gold"} and not (
@@ -1127,6 +1128,8 @@ class Runner:
 
     def run(self, continuous=True):
         transitions = 0
+        turn_steps = 0
+        budget_turn = None
         old_stamp = None
         repeats = 0
         first_turn = None
@@ -1153,8 +1156,14 @@ class Runner:
             stamp = (page, image.resize((24, 36)).tobytes())
             repeats = repeats + 1 if stamp == old_stamp else 0
             old_stamp = stamp
-            if repeats >= 2 or transitions >= 450:
-                raise ReadError("界面未推进，或已达到本次运行的操作上限")
+            if page in HOME_PAGES:
+                seen_turn = self._observe_home(image, page).turn
+                if budget_turn is None or seen_turn > budget_turn:
+                    budget_turn, turn_steps = seen_turn, 0
+            if repeats >= 2:
+                raise ReadError("连续画面未推进，未继续操作")
+            if turn_steps >= 96:
+                raise ReadError("同一回合页面操作达到上限，未继续操作")
             if page in {"flow_race_lineup", "flow_race_standings", "flow_race_rank_2", "flow_race_rank_other", "flow_end_review", "flow_end_confirm", "flow_skill_success", "done"}:
                 self.report("evidence", (page, image))
             if page == "done":
@@ -1188,3 +1197,4 @@ class Runner:
             else:
                 self._simple_page(image, page)
             transitions += 1
+            turn_steps += 1

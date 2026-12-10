@@ -187,6 +187,59 @@ class ClosingAndHomeTests(unittest.TestCase):
         runner._leave_skills.assert_called_once()
 
 
+class LiveContinuityTests(unittest.TestCase):
+    def test_long_valid_career_does_not_stop_at_old_global_transition_cap(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner._simple_page = Mock()
+        runner._home = Mock()
+        runner.vision.fields = Mock(return_value={})
+        def frames():
+            for turn in range(1, 31):
+                window.turn = turn
+                yield window.capture(), 'home'
+                for line in range(18):
+                    yield Image.new('RGB', (40, 60), (line, turn, 0)), 'flow_dialog_green'
+            yield window.capture(), 'done'
+        runner._take = Mock(side_effect=frames())
+        runner.run()
+        self.assertEqual(runner._simple_page.call_count, 540)
+        self.assertEqual(runner._home.call_count, 30)
+
+    def test_same_turn_retains_a_bounded_page_budget(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner._home = Mock()
+        runner._simple_page = Mock()
+        runner._take = Mock(side_effect=iter([(window.capture(), 'home')] + [
+            (Image.new('RGB', (40, 60), (n, 0, 0)), 'flow_dialog_green') for n in range(98)]))
+        with self.assertRaisesRegex(ReadError, '同一回合页面操作达到上限'):
+            runner.run()
+        self.assertEqual(runner._simple_page.call_count, 95)
+
+    def test_skip_toggle_reads_each_distinct_next_mode(self):
+        from arc_assistant.presentation import _reference, verify_fast_presentation
+
+        runner, window, _ = test_core.RunnerTest().runner()
+        def frame(mode):
+            im = Image.new('RGB', (649, 1153))
+            if mode:
+                im.paste(_reference(mode), (177, 1110))
+            return im, 'home'
+        runner._wait = Mock()
+        window.click = Mock()
+        runner._take = Mock(side_effect=[frame('off'), frame('single'), frame('double')])
+        verify_fast_presentation(runner, frame('off'))
+        self.assertEqual(window.click.call_count, 2)
+        window.click.reset_mock()
+        runner._take = Mock(return_value=frame('single'))
+        with self.assertRaisesRegex(ReadError, '未重按'):
+            verify_fast_presentation(runner, frame('single'))
+        window.click.assert_called_once()
+        window.click.reset_mock()
+        with self.assertRaisesRegex(ReadError, '未点击'):
+            verify_fast_presentation(runner, frame(None))
+        window.click.assert_not_called()
+
+
 class TraceTest(unittest.TestCase):
     def test_aggregates_without_revealing_decisions(self):
         def row(t, tag, minute, second, **data):
