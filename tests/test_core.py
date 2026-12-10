@@ -628,6 +628,32 @@ class RaceProfileTest(unittest.TestCase):
         with self.assertRaisesRegex(ReadError, "与当前局不符"):
             profile.apply(other, plan, {})
 
+    def test_milestone_is_validated_and_only_changes_pre_deadline_ranking_below_target(self):
+        from dataclasses import replace
+
+        raw = read_json(DATA / "profiles" / "kyoto-3200-kitasan-front.json")
+        raw["training_milestones"] = [{"stat": "stamina", "target": 315, "before_turn": 34, "bonus": 2.8}]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            write_json(path, raw)
+            profile = load_profile(path)
+            data = dict(raw["training_milestones"][0], target=9999)
+            write_json(path, {**raw, "training_milestones": [data]})
+            with self.assertRaisesRegex(ValueError, "training_milestones"):
+                load_profile(path)
+        career = Career("larc", "北部玄驹", "满愿终舞花", (), "front")
+        scenario = read_json(DATA / "larc.json")
+        plan = profile.apply(career, career_plan(career, profile.race, scenario), {})
+        original = replace(plan, training_milestones=())
+        safe = Action("stamina", "train", "stamina", {"stamina": 25})
+        unsafe = Action("unsafe", "train", "unsafe", {"stamina": 100}, failure=12)
+        for turn, stamina, expect_change in ((33, 230, True), (34, 230, False), (33, 315, False)):
+            state = State(turn, {**dict.fromkeys(STATS, 300), "stamina": stamina}, 70, 3)
+            result = score_actions(state, [safe, unsafe], plan, scenario, 8)
+            baseline = score_actions(state, [safe, unsafe], original, scenario, 8)
+            self.assertEqual([row[1].id for row in result], ["stamina"])
+            self.assertEqual(result[0][0] > baseline[0][0], expect_change)
+
     def test_profile_rejects_contradictory_start_trigger_metadata(self):
         raw = read_json(DATA / "profiles" / "kyoto-3200-kitasan-front.json")
         raw["skills"][0]["requires_start_count"] = 2

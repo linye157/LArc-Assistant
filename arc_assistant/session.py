@@ -100,6 +100,7 @@ class Session:
                     or self.profile.targets != saved.get("targets")
                     or self.profile.training_bias != saved.get("training_bias", {})
                     or self.profile.evolutions != saved.get("evolutions", {})
+                    or list(self.profile.training_milestones) != saved.get("training_milestones", [])
                     or any(saved.get("runtime", {}).get(key) for key in skill_runtime)):
                 raise ReadError("续跑方案与断点不同；请使用原版本，或在尚未选技能时显式更新同一方案的资料")
         if page in HOME_PAGES:
@@ -269,6 +270,7 @@ class Session:
                     "profile": self.profile_identity,
                     "race": asdict(r.race), "career": asdict(self.career), "state": asdict(r.state),
                     "training_bias": r.plan.training_bias,
+                    "training_milestones": list(r.plan.training_milestones),
                     "evolutions": r.plan.evolutions,
                     "targets": r.plan.targets,
                     "runtime": {key: sorted(value) if isinstance(value, set) else value

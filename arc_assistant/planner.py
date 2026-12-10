@@ -201,6 +201,7 @@ class Plan:
     notes: tuple = ()
     training_bias: dict = field(default_factory=dict)
     evolutions: dict = field(default_factory=dict)
+    training_milestones: tuple[dict, ...] = ()
 
     @property
     def ready(self):
@@ -400,6 +401,7 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
     last_training = bool(mandatory and mandatory.get("final") and mandatory["turn"] == state.turn + 1)
     departure = next((turn for turn in scenario.get("expedition_starts", ())
                       if 0 < turn - state.turn <= 2), None)
+    milestones = [m for m in plan.training_milestones if state.turn < m["before_turn"]]
     for action in actions:
         if action.failure > max_failure or action.kind == "train" and state.ailments:
             continue
@@ -415,6 +417,13 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
             useful = min(remaining, amount)
             gain += (_progress_weight(key, state, plan, mandatory) * useful
                      + .11 * WEIGHTS[i] * (amount - useful))
+        for milestone in milestones:
+            key = milestone["stat"]
+            shortfall = max(0, milestone["target"] - state.stats[key])
+            # A planning bonus, not a hard threshold or an instruction to force a risky action.
+            urgency = 0.65 + 0.35 * max(0, 1 - (milestone["before_turn"] - state.turn) / 12)
+            gains_to_target = min(shortfall, max(0, action.gains.get(key, 0)))
+            gain += WEIGHTS[STATS.index(key)] * gains_to_target * milestone["bonus"] * urgency
         failure = action.failure * 0.01
         energy_need = (0.53 + max(0, 64 - state.energy) / 82) * (1.34 if state.overseas else 1)
         energy_delta = max(-state.energy, min(action.energy, 100 - state.energy))

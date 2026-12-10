@@ -42,6 +42,7 @@ class RunProfile:
     revision: str
     training_bias: dict = field(default_factory=dict)
     evolutions: dict = field(default_factory=dict)
+    training_milestones: tuple[dict, ...] = ()
 
     @property
     def identity(self):
@@ -65,7 +66,8 @@ class RunProfile:
             key = normalized(skill["name"])
             catalog[key] = {**catalog.get(key, {}), **skill}
         return replace(plan, targets=dict(self.targets), skills=tuple(catalog.values()),
-                       training_bias=dict(self.training_bias), evolutions=dict(self.evolutions))
+                       training_bias=dict(self.training_bias), evolutions=dict(self.evolutions),
+                       training_milestones=tuple(dict(m) for m in self.training_milestones))
 
 
 def load_profile(path):
@@ -87,6 +89,17 @@ def load_profile(path):
             or any(type(weight) not in (int, float) or not .5 <= weight <= 2
                    for weight in training_bias.values())):
         raise ValueError("training_bias 仅接受五维字段，倍率须在 0.5–2 之间")
+    milestones = raw.get("training_milestones", [])
+    if (not isinstance(milestones, list) or any(
+            not isinstance(m, dict) or set(m) != {"stat", "target", "before_turn", "bonus"}
+            or not isinstance(m["stat"], str) or m["stat"] not in STATS
+            or type(m["target"]) is not int or not 1 <= m["target"] <= targets[m["stat"]]
+            or type(m["before_turn"]) is not int or not 2 <= m["before_turn"] <= 67
+            or type(m["bonus"]) not in (int, float) or not 0 < m["bonus"] <= 4
+            for m in milestones)):
+        raise ValueError("training_milestones 须指定五维字段、目标、截止回合及 0–4 的训练奖励倍率")
+    if len({m["stat"] for m in milestones}) != len(milestones):
+        raise ValueError("training_milestones 当前每项属性仅能指定一个阶段目标")
     if not isinstance(raw.get("target_basis"), str) or not raw["target_basis"].strip():
         raise ValueError("target_basis 必须说明面板目标的假设和依据")
     if not _names(raw.get("sources")) or not all(map(_source, raw["sources"])):
@@ -143,7 +156,7 @@ def load_profile(path):
     compact = json.dumps(raw, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     rev = hashlib.sha256(compact.encode()).hexdigest()[:12]
     return RunProfile(key, race, style, raw["scenario"], raw["character"], raw.get("costume", ""),
-                      targets, tuple(skills), tuple(events), tuple(raw["sources"]), raw["target_basis"], rev, training_bias, evolutions)
+                      targets, tuple(skills), tuple(events), tuple(raw["sources"]), raw["target_basis"], rev, training_bias, evolutions, tuple(milestones))
 
 
 def available_profiles():

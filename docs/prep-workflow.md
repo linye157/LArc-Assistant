@@ -37,6 +37,8 @@ python -m arc_assistant.prep <配方.local.json> --audit-image <最终确认截�
 
 ## 进入局内后监管
 
+若短途战马要跑剧本中距离门槛，可单独在 profile 配置 `training_milestones`，如 `[{"stat":"stamina","target":315,"before_turn":34,"bonus":2.8}]`。只给截止前、尚未满足的对应属性收益加权，不是成败判定或固定训练指令；失败率上限仍有效，截止后自动回归原训练权重。阶段目标属于训练策略，不能用 `--refresh-profile` 换进旧断点。
+
 ```powershell
 python -m arc_assistant.live --recipe <配方.local.json> --supervise --quiet --seconds 10800 --until-turn 56 --review-skills --output verification/<新局>
 # 检查适性，回到同局主页后继续；仍用同路径，加 --resume，去掉 --until-turn 56。
