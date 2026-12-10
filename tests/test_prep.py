@@ -145,6 +145,48 @@ class SupervisingTest(unittest.TestCase):
         runner._take.assert_called_once_with(None, timeout=150, skip=(page,), after_turn=None)
 
 
+class ClosingAndHomeTests(unittest.TestCase):
+    def test_exact_home_frame_reuses_ocr_but_new_frame_or_baseline_does_not(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        real = runner.vision.home
+        runner.vision.home = Mock(side_effect=real)
+        im, page = runner._take({'home'})
+        runner._observe_home(im, page)
+        runner._read_stats(im, page)
+        self.assertEqual(runner.vision.home.call_count, 1)
+        runner._observe_home(im, page)
+        runner._observe_home(window.capture(), page)
+        self.assertEqual(runner.vision.home.call_count, 3)
+
+    def test_closing_allowlist_stops_early_and_reserves_budget_for_first_target(self):
+        runner, window, messages = test_core.RunnerTest().runner()
+        runner.core_skills = ('核心', '继承')
+        runner.vision.visible_skills = Mock(side_effect=[ [('继承', 120, (1, 1))], [('核心', 160, (1, 1))] ])
+        frames = [window.capture() for _ in range(3)]
+        runner._skill_frames = Mock(side_effect=[iter(frames[:1]), iter(frames)])
+        runner._continue_skill_draft = Mock()
+        runner._available = Mock(return_value=False)
+        runner._buy_visible_skills(frames[0], 'skills', 220, {'可选': {'name': '可选'}})
+        self.assertEqual(runner.vision.visible_skills.call_count, 2)
+        self.assertTrue(all(set(call.args[2]) == {'核心', '继承'}
+                            for call in runner.vision.visible_skills.call_args_list))
+        self.assertEqual(runner._skill_draft['choices'], [{'name': '核心', 'cost': 160}])
+        self.assertEqual(messages[-1][1]['unavailable'], [])
+
+    def test_unavailable_core_does_not_fall_back_to_filler(self):
+        runner, window, messages = test_core.RunnerTest().runner()
+        runner.core_skills = ('核心',)
+        runner.state = runner.vision.home(window.capture(), 'home')
+        runner._available = Mock(return_value=False)
+        runner._skill_frames = Mock(side_effect=lambda im, page, direction: iter((im,)))
+        runner.vision.visible_skills = Mock(return_value=[])
+        runner._leave_skills = Mock()
+        runner._buy_visible_skills(window.capture(), 'skills', 500, {'可选': {'name': '可选'}})
+        self.assertEqual(messages[-1][1]['unavailable'], ['核心'])
+        self.assertIsNone(runner._skill_draft)
+        runner._leave_skills.assert_called_once()
+
+
 class TraceTest(unittest.TestCase):
     def test_aggregates_without_revealing_decisions(self):
         def row(t, tag, minute, second, **data):

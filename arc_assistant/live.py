@@ -37,6 +37,8 @@ def main():
     parser.add_argument("--until-turn", type=int, default=68, help="到达此回合后停止，不提交该回合")
     parser.add_argument("--seconds", type=int, default=300)
     parser.add_argument("--review-skills", action="store_true", help="购技后、提交育成结束前停下核对实际已学技能")
+    parser.add_argument("--core-skill", action="append", default=[], metavar="名称",
+                        help="局末只扫描和购买明确指定的核心技，按指定顺序保留预算（可重复）")
     parser.add_argument("--resume", action="store_true", help="核对并恢复该目录中上次暂停的养成")
     parser.add_argument("--refresh-profile", action="store_true", help="续跑时更新同一方案的技能和事件资料；须保持赛事、跑法与五维目标")
     parser.add_argument("--output", type=Path, default=ROOT / "verification" / "next-live")
@@ -59,6 +61,8 @@ def main():
             parser.error("方案已包含赛事和跑法，不能同时传 --race、--race-json 或 --style")
         recipe = load_recipe(args.recipe) if args.recipe else None
         profile = recipe.profile if recipe else load_profile(args.profile) if args.profile else None
+        if args.core_skill and (not profile or not args.review_skills):
+            parser.error("--core-skill 需要指定方案与 --review-skills")
         checkpoint = args.output / "current.json"
         if args.resume and not checkpoint.is_file():
             parser.error("找不到本局断点；续跑不会创建新记录")
@@ -107,7 +111,7 @@ def main():
     class ValidationRunner(Runner):
         def _home(self, image, page):
             nonlocal limit_reached
-            if self.vision.home(image, page, self.state).turn >= args.until_turn:
+            if self._observe_home(image, page).turn >= args.until_turn:
                 self._read_stats(image, page)
                 limit_reached = True
                 raise ReadError("已到达指定停止回合")
@@ -116,7 +120,8 @@ def main():
     runner = ValidationRunner(window, vision, scenario, None, matches[0], lambda: time.monotonic() >= deadline,
                               report, max_failure=8, settle=getattr(window, "settle", .48),
                               review_skills=args.review_skills, transition_wait=150 if args.supervise else 0,
-                              training_reader=Vision(vision.layout).training if args.fast_scan else None)
+                              training_reader=Vision(vision.layout).training if args.fast_scan else None,
+                              core_skills=args.core_skill)
     session = Session(runner, style, checkpoint, profile=profile, screenshots=args.screenshots, recipe=recipe)
     try:
         window.bring_to_front()

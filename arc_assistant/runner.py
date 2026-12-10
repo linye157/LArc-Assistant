@@ -23,7 +23,8 @@ ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow
 
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
-                 max_failure=15, settle=.48, *, review_skills=False, transition_wait=0, training_reader=None):
+                 max_failure=15, settle=.48, *, review_skills=False, transition_wait=0, training_reader=None,
+                 core_skills=()):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
@@ -31,6 +32,7 @@ class Runner:
         self.review_skills = review_skills
         self.transition_wait = transition_wait
         self.training_reader = training_reader
+        self.core_skills = tuple(dict.fromkeys(core_skills))
         self.state = None
         self._pending_turn = None
         self._race_open = None
@@ -47,6 +49,7 @@ class Runner:
         self._learned_skills = set()
         self._flow_timeout = 3
         self._next_observation = None
+        self._home_read = None
 
     def _check(self):
         if self.cancelled() or self.window.stop_requested():
@@ -57,6 +60,16 @@ class Runner:
         while time.monotonic() < until:
             self._check()
             time.sleep(min(.05, max(0, until - time.monotonic())))
+
+    def _observe_home(self, image, page):
+        # _take, the CLI stop gate, and _read_stats can all inspect the same
+        # frame. Cache only that exact frame with the same validation baseline.
+        cached = self._home_read
+        if cached and cached[0] is image and cached[1] == page and cached[2] is self.state:
+            return cached[3]
+        observed = self.vision.home(image, page, self.state)
+        self._home_read = (image, page, self.state, observed)
+        return observed
 
     def _take(self, expected=None, timeout=3, marker=None, *, skip=(), after_turn=None):
         until = time.monotonic() + timeout
@@ -73,7 +86,7 @@ class Runner:
                 if marker and not self.vision.marker(image, page, marker):
                     raise ReadError(f"未确认预期状态 {marker}")
                 if page in HOME_PAGES:
-                    observed = self.vision.home(image, page, self.state)
+                    observed = self._observe_home(image, page)
                     if after_turn is not None and observed.turn <= after_turn:
                         raise ReadError("正在等待本次行动结束")
                 return image, page
@@ -154,7 +167,7 @@ class Runner:
         return image, page
 
     def _read_stats(self, image, page):
-        observed = self.vision.home(image, page, self.state)
+        observed = self._observe_home(image, page)
         if self.state and observed.turn < self.state.turn:
             raise ReadError("回合倒退，请为新育成重新连接")
         if self.state and observed.turn > self.state.turn:
@@ -476,16 +489,37 @@ class Runner:
             return
         if self._available(image, page, "confirm"):
             raise ReadError("技能页已有待提交项目，请先在游戏中核对或重置，再继续结算")
+        # Explicit closing targets are a strict allowlist. They also cover inherited
+        # uniques not present in the generic planner catalog.
+        targets = {name: catalog.get(name, {"name": name}) for name in self.core_skills
+                   if name not in self._learned_skills}
+        if self.core_skills and not targets:
+            self._skills_checked = self.state.turn
+            self._leave_skills(image, page)
+            return
+        lookup = targets if self.core_skills else catalog
         for top in self._skill_frames(image, page, 1):
             pass
         candidates = {}
         for current in self._skill_frames(top, page, -1):
-            for name, cost, _ in self.vision.visible_skills(current, page, catalog):
-                candidates[name] = {**catalog[name], "cost": cost}
-        selection = recommend_skills(candidates.values(), self._learned_skills, points,
-                                     self.state, self.plan, self.race)
+            for name, cost, _ in self.vision.visible_skills(current, page, lookup):
+                candidates[name] = {**lookup[name], "cost": cost}
+            if targets and candidates.keys() >= targets.keys():
+                break
+        if self.core_skills:
+            selection, budget = [], points
+            for name in targets:
+                offer = candidates.get(name)
+                if offer is not None and offer["cost"] <= budget:
+                    selection.append(offer)
+                    budget -= offer["cost"]
+        else:
+            selection = recommend_skills(candidates.values(), self._learned_skills, points,
+                                         self.state, self.plan, self.race)
         self.report("skill_plan", {"race": self.race.description, "style": self.plan.style, "points": points,
-                                   "offers": list(candidates.values()), "selected": selection})
+                                   "offers": list(candidates.values()), "selected": selection,
+                                   **({"unavailable": [name for name in targets if name not in candidates]}
+                                      if self.core_skills else {})})
         if not selection:
             self._skills_checked = self.state.turn
             self._leave_skills(current, page)
@@ -1130,7 +1164,7 @@ class Runner:
                 return
             if page in HOME_PAGES:
                 if not continuous:
-                    now = self.vision.home(image, page, self.state)
+                    now = self._observe_home(image, page)
                     if first_turn is None:
                         first_turn = now.turn
                     elif now.turn > first_turn:
