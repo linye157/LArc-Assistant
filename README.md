@@ -32,7 +32,7 @@ ADB 通过 Android 截图、触屏点击和滑动操作，不占用 Windows 鼠�
 
 ### 重复开局：复用配方而不是重跑检索
 
-每个战马可保存 [开局配方示例](data/prep-recipes/preset.example.json) 对应的本地 JSON，将双亲、六卡和训练 profile 锁到同一配方。首次按 [备赛工作流](docs/prep-workflow.md) 核对借亲／借卡并保存界面参考；之后 `python -m arc_assistant.prep <配方> --prepare` 只跑已核实的开局路线，**停在最终确认，不扣 TP**。进局后用 `python -m arc_assistant.live --recipe <配方> --supervise ...`，复核当前编成并监督慢转场。`python -m arc_assistant.trace <decisions.jsonl>` 仅输出耗时和暂停计数。
+每个战马可保存 [开局配方示例](data/prep-recipes/preset.example.json) 对应的本地 JSON，将双亲、六卡和训练 profile 锁到同一配方。首次按 [备赛工作流](docs/prep-workflow.md) 核对借亲／借卡并保存界面参考；之后 `python -m arc_assistant.prep <配方> --prepare` 只跑已核实的开局路线，**停在最终确认，不扣 TP**。进局后用 `python -m arc_assistant.live --recipe <配方> --supervise ...`，复核当前编成并监督慢转场。`python -m arc_assistant.trace <decisions.jsonl>` 仅输出耗时和暂停计数。 需要压缩单局耗时时，先用 `python -m arc_assistant.bench` 只读比较截图格式，再按 [测速说明](docs/prep-workflow.md#4050-分钟目标先读数再选择抓帧方式) 选择 `--fast-scan` 与截图方式，不能以局部测速代替整局验收。
 
 ## 策略与数据
 

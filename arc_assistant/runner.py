@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import ImageChops, ImageStat
 from dataclasses import asdict
@@ -22,13 +23,14 @@ ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow
 
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
-                 max_failure=15, settle=.48, *, review_skills=False, transition_wait=0):
+                 max_failure=15, settle=.48, *, review_skills=False, transition_wait=0, training_reader=None):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
         self.max_failure, self.settle = max_failure, settle
         self.review_skills = review_skills
         self.transition_wait = transition_wait
+        self.training_reader = training_reader
         self.state = None
         self._pending_turn = None
         self._race_open = None
@@ -165,15 +167,43 @@ class Runner:
     def _match_training(self, image, page, key):
         return self.vision.marker(image, page, "active_" + key)
 
-    def _scan_training(self, image, page):
+    def _training_tab(self, image, page, stat):
+        if self._match_training(image, page, stat):
+            return image, page
+        self._click(image, page, "tab_" + stat)
+        return self._take(self._train_page(), marker="active_" + stat)
+
+    def _scan_training_pipelined(self, image, page, order):
+        """Only OCR immutable, already-verified frames in the worker; input stays serial."""
         candidates = []
-        # The game may remember a tab. Read that one before switching away.
-        active = next((key for key in STATS if self._match_training(image, page, key)), None)
-        order = STATS if not active else (active, *(key for key in STATS if key != active))
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="larc-training-ocr") as worker:
+            reads = []
+            for stat in order:
+                self._check()
+                image, page = self._training_tab(image, page, stat)
+                reads.append((stat, worker.submit(self.training_reader, image, page, stat, self.state)))
+            for stat, result in reads:
+                while not result.done():
+                    self._wait(.05)
+                self._check()
+                try:
+                    candidate = result.result()
+                except ReadError:
+                    # Match and freshly capture the same tab before falling back to inline OCR.
+                    image, page = self._training_tab(image, page, stat)
+                    image, page = self._take(self._train_page(), marker="active_" + stat)
+                    try:
+                        candidate = self.vision.training(image, page, stat, self.state)
+                    except ReadError as exc:
+                        self.report("log", f"跳过无法读取的训练：{exc}")
+                        continue
+                candidates.append(candidate)
+        return image, page, candidates
+
+    def _scan_training_serial(self, image, page, order):
+        candidates = []
         for stat in order:
-            if not self._match_training(image, page, stat):
-                self._click(image, page, "tab_" + stat)
-                image, page = self._take(self._train_page(), marker="active_" + stat)
+            image, page = self._training_tab(image, page, stat)
             try:
                 candidate = self.vision.training(image, page, stat, self.state)
             except ReadError:
@@ -184,6 +214,14 @@ class Runner:
                     self.report("log", f"跳过无法读取的训练：{exc}")
                     continue
             candidates.append(candidate)
+        return image, page, candidates
+
+    def _scan_training(self, image, page):
+        # The game may remember a tab. Read that one before switching away.
+        active = next((key for key in STATS if self._match_training(image, page, key)), None)
+        order = STATS if not active else (active, *(key for key in STATS if key != active))
+        scan = self._scan_training_pipelined if self.training_reader else self._scan_training_serial
+        image, page, candidates = scan(image, page, order)
         if not self.state.overseas:
             fields = self.vision.fields(image, page, ("ss_members",))
             members = self.vision.number(image, page, "ss_members", fields, 1, 5)

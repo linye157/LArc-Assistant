@@ -286,19 +286,25 @@ class Vision:
 
     def identify(self, image):
         candidates = []
-        for name, spec in self.pages.items():
+        # Lower-priority pages cannot change the winning page or break a same-priority tie.
+        # Evaluate them only if no higher-priority anchor set has matched.
+        priority = None
+        for name, spec in sorted(self.pages.items(), key=lambda item: -int(item[1].get("priority", 0))):
+            level = int(spec.get("priority", 0))
+            if candidates and level != priority:
+                break
             anchors = spec.get("anchors", ())
             if not anchors or not all(template_matches(image, a, spec.get("tolerance", .09)) for a in anchors):
                 continue
             if not all(self._matches_text_anchor(image, a) for a in spec.get("text_anchors", ())):
                 continue
-            candidates.append((name, int(spec.get("priority", 0))))
+            priority = level
+            candidates.append(name)
         if not candidates:
             raise ReadError("未识别界面，或布局尚未标定")
-        candidates.sort(key=lambda m: -m[1])
-        if len(candidates) > 1 and candidates[0][1] == candidates[1][1]:
-            raise ReadError("多个页面模板同时匹配：" + "、".join(name for name, _ in candidates))
-        return candidates[0][0]
+        if len(candidates) > 1:
+            raise ReadError("多个页面模板同时匹配：" + "、".join(candidates))
+        return candidates[0]
 
     def _matches_text_anchor(self, image, spec):
         scan = self.ocr.line if spec.get("mode") == "line" else self.ocr.scan

@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--profile", type=Path, help="使用已核实的本地方案 JSON")
     parser.add_argument("--recipe", type=Path, help="从开局配方绑定方案和六卡校验")
     parser.add_argument("--supervise", action="store_true", help="已提交行动和已标定赛后页面延长只读等待，不自动重试")
+    parser.add_argument("--fast-scan", action="store_true", help="流水线读取五张训练页；仍复读所选收益与风险")
     parser.add_argument("--check-profile", type=Path, help="离线校验方案和触发前置，不连接雷电")
     parser.add_argument("--quiet", action="store_true", help="仅打印回合、暂停原因和结算；详细数据仍写 JSON")
     parser.add_argument("--screenshots", action="store_true", help="调试时保留证据截图，默认不写图片")
@@ -28,6 +29,7 @@ def main():
     parser.add_argument("--style", choices=STYLE)
     parser.add_argument("--backend", choices=("adb", "window"), default="adb")
     parser.add_argument("--adb")
+    parser.add_argument("--adb-capture", choices=("png", "raw"), default="png", help="可选原始像素抓帧；不支持则退回 PNG")
     parser.add_argument("--serial")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--inspect", action="store_true", help="只核对编成、数值与目标")
@@ -42,6 +44,8 @@ def main():
     if args.seconds <= 0 or not 1 <= args.until_turn <= 68:
         parser.error("时限须为正数，停止回合须在 1–68")
     try:
+        if args.backend != "adb" and args.adb_capture != "png":
+            parser.error("--adb-capture 仅适用于 ADB 后端")
         if args.check_profile:
             check = load_profile(args.check_profile)
             print(f"已校验 {check.identity} · {check.character} · {check.race.description} · {STYLE[check.style]}")
@@ -70,7 +74,8 @@ def main():
         scenario = read_json(DATA / "larc.json")
         vision = Vision.from_file(DATA / "layout.json")
         if args.backend == "adb":
-            window = AndroidWindow(args.adb, args.serial, size=tuple(vision.layout.get("reference_size", (649, 1153))))
+            window = AndroidWindow(args.adb, args.serial, size=tuple(vision.layout.get("reference_size", (649, 1153))),
+                                   capture_format=args.adb_capture)
         else:
             found = windows("雷电")
             if len(found) != 1:
@@ -110,7 +115,8 @@ def main():
 
     runner = ValidationRunner(window, vision, scenario, None, matches[0], lambda: time.monotonic() >= deadline,
                               report, max_failure=8, settle=getattr(window, "settle", .48),
-                              review_skills=args.review_skills, transition_wait=150 if args.supervise else 0)
+                              review_skills=args.review_skills, transition_wait=150 if args.supervise else 0,
+                              training_reader=Vision(vision.layout).training if args.fast_scan else None)
     session = Session(runner, style, checkpoint, profile=profile, screenshots=args.screenshots, recipe=recipe)
     try:
         window.bring_to_front()

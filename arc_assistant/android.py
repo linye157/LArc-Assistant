@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import struct
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -49,12 +50,28 @@ def devices(executable):
     return {parts[0]: parts[1] for row in rows if len(parts := row.split()) >= 2 and parts[1] in states}
 
 
+def decode_raw_frame(data):
+    """Read the legacy and dataspace screencap layouts, without guessing the stride."""
+    if len(data) < 12:
+        raise ValueError("incomplete screencap header")
+    width, height, fmt = struct.unpack_from('<III', data)
+    formats = {1: ('RGBX', 4), 2: ('RGBX', 4), 3: ('RGB', 3)}
+    if fmt not in formats or not 240 <= width <= 4096 or not 1.72 < height / width < 1.83:
+        raise ValueError("unsupported raw screencap format or dimensions")
+    mode, bpp = formats[fmt]
+    offset = len(data) - width * height * bpp
+    # Older Android versions have three u32 header fields; newer versions add one.
+    if offset not in {12, 16}:
+        raise ValueError("raw screencap payload length mismatch")
+    return Image.frombytes('RGB', (width, height), data[offset:], 'raw', mode)
+
+
 class AndroidWindow:
     """Runner-compatible device transports. All coordinates are Android screenshot pixels."""
 
     settle = .24
 
-    def __init__(self, executable, serial=None, *, size=None):
+    def __init__(self, executable, serial=None, *, size=None, capture_format="png"):
         self.executable = resolve_adb(executable)
         available = devices(self.executable)
         if not serial:
@@ -70,6 +87,9 @@ class AndroidWindow:
         self.identity = f"adb:{serial}"
         # Host only: resize to the calibration's original resolution after capture.
         self.output_size = size
+        if capture_format not in {"png", "raw"}:
+            raise ValueError("截图格式只能是 png 或 raw")
+        self.capture_format = capture_format
         self._input_size = self._frame_size = None
 
     def bring_to_front(self):
@@ -80,12 +100,22 @@ class AndroidWindow:
 
     def capture(self):
         self._input_size = self._frame_size = None
-        raw = self._call('exec-out', 'screencap', '-p')
-        try:
-            with Image.open(BytesIO(raw)) as source:
-                frame = source.convert('RGB')
-        except (OSError, ValueError) as exc:
-            raise ReadError("ADB 未返回可用截图，请检查设备是否在运行") from exc
+        frame = None
+        if self.capture_format == 'raw':
+            # Transport errors are not treated as bad pixels: stop rather than reissuing input.
+            raw = self._call('exec-out', 'screencap')
+            try:
+                frame = decode_raw_frame(raw)
+            except ValueError:
+                # A nonstandard device only incurs the failed raw probe once per run.
+                self.capture_format = 'png'
+        if frame is None:
+            raw = self._call('exec-out', 'screencap', '-p')
+            try:
+                with Image.open(BytesIO(raw)) as source:
+                    frame = source.convert('RGB')
+            except (OSError, ValueError) as exc:
+                raise ReadError("ADB 未返回可用截图，请检查设备是否在运行") from exc
         if not 1.72 < frame.height / frame.width < 1.83 or frame.width < 240:
             raise ReadError(f"当前 Android 分辨率 {frame.size} 与 9:16 竖屏标定不符")
         self._input_size = frame.size

@@ -49,3 +49,19 @@ python -m arc_assistant.trace verification/<局>/<会话>/decisions.jsonl
 ```
 
 只输出计数和耗时中位数。`scan_le_60s`、`commit_to_home_le_180s` 为剔除极长间隔的观测样本；后一个跨度同时包含游戏转场、事件与读数，`supervised_observations` 则是单段只读等待，不能拿它当整回合耗时。对本批 Trace 的分析先修复「提交后退出又重读六卡」的重复路径；不声称能给游戏动画本身加速。
+
+## 40–50 分钟目标：先读数再选择抓帧方式
+
+以**点开始到成品保存**的整局用时验收（包含继承、必要的技能核对及结算）。67 回合的 50 分钟预算平均每回合不到 45 秒，还要留开局与结算时间；不要拿只测 OCR 的成绩代替整局成绩。
+
+```powershell
+# 先在同一个环境、已核实的静稳养成主页测速。此命令不点游戏。
+python -m arc_assistant.bench --rounds 8
+# 局内可选：训练页的 OCR 同切换下一页重叠，仍原样比较五项并复读所选收益、风险。
+python -m arc_assistant.live --recipe <配方.local.json> --supervise --fast-scan --quiet --seconds 10800 --output verification/<局>
+# 仅当同设备实测 raw 更快、且场景识别没有变差，再加 --adb-capture raw。
+```
+
+默认仍使用 PNG。raw 跳过设备端 PNG 编码，但传输数据更大，不能预设对每台机器都快；只支持可验证的尺寸、像素布局和包长度，读取到不支持的画面格式则退回 PNG。ADB 掉线是运输故障，不是格式回退，也不是重按或重开局的依据。掉线后只读确认同一实例、已提交的动作和当前画面；如果断点写着本回合已提交而画面未前进，不自动重发。配方、设备身份、失败率和收益复读不受提速开关影响。
+
+若 `scan_le_60s` 很短但 `commit_to_home_le_180s` 很大，优先检查实机动画和转场以及模拟器/ADB 的稳定性；只改截图格式或本地 OCR 无法保证时限。若 A/B 样本识别率下降，保留默认 PNG，先解决画面问题。
