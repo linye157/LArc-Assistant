@@ -841,6 +841,41 @@ class AndroidAndResumeTest(unittest.TestCase):
             self.assertEqual(runner._pending_turn, state.turn)
         self.assertFalse(window.actions)
 
+    def test_tall_race_details_resume_requires_selected_race_and_exact_title(self):
+        from dataclasses import asdict
+
+        profile = load_profile(DATA / "profiles" / "kyoto-3200-satono-late.json")
+        window = TestWindow()
+        window.identity = "emulator-test"
+        window.screen, window.turn = "flow_represent_confirm", 65
+        vision = TestVision()
+        vision.ocr = type("RaceOCR", (), {"scan": lambda *_: [Hit("福伊锦标", .96, (0, 0))]})()
+        runner = Runner(window, vision, read_json(DATA / "larc.json"), None,
+                        profile.race, lambda: False, lambda *a: None)
+        career = Career(profile.scenario, profile.character, profile.costume, (), profile.style)
+        state = vision.home(window.capture(), "home")
+        race = {"turn": 65, "name": "福伊锦标", "aliases": ["福伊锦标"]}
+        runtime = {"_race_open": race, "_race_selected": True}
+        with TemporaryDirectory() as directory:
+            manifest = Path(directory) / "current.json"
+            saved = {"id": "old", "page": "race", "status": "paused", "device": window.identity,
+                     "style": profile.style, "profile": profile.identity, "targets": profile.targets,
+                     "race": asdict(profile.race), "career": asdict(career), "state": asdict(state),
+                     "runtime": runtime}
+            for incorrect in ({**runtime, "_race_selected": False},
+                              {**runtime, "_representative_race": True},
+                              {**runtime, "_race_open": {**race, "turn": 67}},
+                              {**runtime, "_race_open": {**race, "aliases": ["凯旋门奖"]}}):
+                write_json(manifest, {**saved, "runtime": incorrect})
+                with self.assertRaisesRegex(ReadError, "中断画面和当前页面不一致"):
+                    Session(runner, profile.style, manifest, profile=profile).prepare(resume=True)
+            write_json(manifest, saved)
+            self.assertEqual(Session(runner, profile.style, manifest, profile=profile).prepare(resume=True),
+                             "flow_represent_confirm")
+            self.assertTrue(runner._race_selected)
+            self.assertEqual(runner._race_open, race)
+        self.assertFalse(window.actions)
+
     def test_mid_flow_resume_refuses_a_different_image(self):
         window = TestWindow()
         window.identity = "emulator-test"

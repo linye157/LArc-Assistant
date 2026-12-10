@@ -735,6 +735,13 @@ class Runner:
         # Confirmation can linger during the animation. Do not process it a second time.
         self._expect_next(timeout=32, skip=(EVOLUTION_CONFIRM,))
 
+    def matches_race_details(self, image, race):
+        """The tall race-details modal shares a template with representative entry."""
+        hits = self.vision.ocr.scan(image, (.22, .185, .78, .249))
+        aliases = {normalized(name) for name in race.get("aliases", ())}
+        names = [normalized(hit.text) for hit in hits if hit.confidence >= .85]
+        return len(names) == 1 and names[0] in aliases
+
     def _simple_page(self, image, page):
         if page in {"flow_skill_evolutions", "flow_skill_evolutions_confirm"}:
             self._evolve_skills(image, page)
@@ -792,6 +799,9 @@ class Runner:
         if rule.get("before_click"):
             self._wait(rule["before_click"])
             image, page = self._take({page})
+        if (page == "flow_represent_confirm" and self._race_selected and self._race_open
+                and not self._representative_race and not self.matches_race_details(image, self._race_open)):
+            raise ReadError("赛事详情中的名称与已选赛事不符，未点击参赛")
         decision = None
         if page == "flow_skill_confirm":
             decision = ({"kind": "skill_bundle_submit", **self._skill_batch} if self._skill_batch else
@@ -1057,7 +1067,11 @@ class Runner:
             elif not self.vision.marker(refreshed, page, "selected_race"):
                 raise ReadError("无法核实比赛列表中已选中目标赛事")
             self._click(refreshed, page, "enter", decision={"kind": "race_entry", "race": self._race_open["name"]})
-            self._expect_next(skip=(page,), timeout=15)
+            if self.transition_wait:
+                observed = self._await_transition(timeout=15, skip=(page,), phase="race_entry")
+                self._next_observation = (*observed, time.monotonic())
+            else:
+                self._expect_next(skip=(page,), timeout=15)
 
     def _reject_unchanged(self, image, page, message, timeout=2):
         until = time.monotonic() + timeout

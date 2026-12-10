@@ -135,6 +135,11 @@ class Session:
             if saved["page"] is None and page == "flow_final_arc_intro" and planned and planned["turn"] == 67:
                 title = r.vision.text(r.vision.ocr.scan(image, (.07, .62, .92, .78)))
                 race_after_loading = "凯旋门奖" in normalized(title) and saved["state"]["turn"] == 67
+            if (saved["page"] == "race" and page == "flow_represent_confirm"
+                    and planned and planned.get("turn") == saved["state"]["turn"]
+                    and saved.get("runtime", {}).get("_race_selected")
+                    and not saved.get("runtime", {}).get("_representative_race")):
+                race_after_loading = r.matches_race_details(image, planned)
             if not after_manual_evolution and not race_after_loading:
                 if saved.get("signature") and saved["page"] == page:
                     matches = same_signature(saved["signature"], image)

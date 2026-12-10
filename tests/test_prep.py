@@ -113,6 +113,24 @@ class SupervisingTest(unittest.TestCase):
         runner.report.assert_called_once()
         self.assertFalse(window.actions)
 
+    def test_race_entry_waits_for_late_details_without_resubmitting(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.transition_wait = 150
+        runner._race_open = {'turn': 65, 'aliases': ['福伊锦标'], 'name': '福伊锦标'}
+        runner._race_selected = True
+        runner.vision.pages['race'] = {'fields': {'selected_name': (0, 0, 1, 1)}}
+        runner.vision.fields = Mock(return_value={'selected_name': []})
+        runner.vision.text = Mock(return_value='福伊锦标')
+        image = window.capture()
+        runner._take = Mock(side_effect=[(image, 'race'), (image, 'flow_represent_confirm')])
+        runner._click = Mock()
+        runner._race(image, 'race')
+        runner._click.assert_called_once_with(image, 'race', 'enter',
+                                              decision={'kind': 'race_entry', 'race': '福伊锦标'})
+        self.assertEqual(runner._next_observation[1], 'flow_represent_confirm')
+        self.assertEqual(runner._take.call_args.kwargs,
+                         {'timeout': 150, 'skip': ('race',), 'after_turn': None})
+
     def test_verified_race_schedule_clicks_once_even_if_it_does_not_advance(self):
         runner, window, _ = test_core.RunnerTest().runner()
         runner.transition_wait = 150
