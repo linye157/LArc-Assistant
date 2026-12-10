@@ -91,6 +91,7 @@ class OCR:
     def __init__(self):
         self._engine = None
         self._cache = {}
+        self._line_cache = {}
 
     def _recognizer(self):
         if self._engine is None:
@@ -129,16 +130,25 @@ class OCR:
                 for h in self._scan(view, scale)]
 
     def line(self, image, box):
+        from hashlib import blake2b
+
         import numpy as np
 
         left, top, right, bottom = pixel_box(image, box)
         if min(right - left, bottom - top) < 4:
             return []
         view = image.crop((left, top, right, bottom)).convert("RGB")
-        data = np.asarray(view)[:, :, ::-1].copy()
-        hits, _ = self._recognizer()(data, use_det=False)
-        return [Hit(text, float(score), ((left + right) // 2, (top + bottom) // 2))
-                for text, score in hits or ()]
+        # Confirmations still use a fresh screen. Reuse only OCR of identical pixels,
+        # keeping the reported position tied to this frame's crop, not to the cache.
+        key = (view.size, blake2b(view.tobytes(), digest_size=16).digest())
+        if key not in self._line_cache:
+            data = np.asarray(view)[:, :, ::-1].copy()
+            hits, _ = self._recognizer()(data, use_det=False)
+            if len(self._line_cache) >= 192:
+                self._line_cache.pop(next(iter(self._line_cache)))
+            self._line_cache[key] = tuple((text, float(score)) for text, score in hits or ())
+        point = ((left + right) // 2, (top + bottom) // 2)
+        return [Hit(text, score, point) for text, score in self._line_cache[key]]
 
     def fields(self, image, boxes):
         from PIL import Image
@@ -397,18 +407,27 @@ class Vision:
             text = self.ocr.line(image, (title_x1, relative_y + title_dy1, title_x2, relative_y + title_dy2))
             matches = [name for name, aliases in lookup if any(_skill_text(h.text) in aliases
                                                                and h.confidence >= .73 for h in text)]
-            cost = sane_number(self.ocr.line(
-                image, (cost_x1, relative_y + cost_dy1, cost_x2, relative_y + cost_dy2)), 1, 1000)
-            if len(matches) != 1 or cost is None:
+            if len(matches) != 1:
                 if fallback is None:
                     fallback = self.ocr.scan(image, (.08, spec["buttons"][1], .87, spec["buttons"][3]))
                 titles = [hit for hit in fallback if hit.confidence >= .76 and hit.point[0] < image.width * .67
                           and (title_dy1 - .003) * image.height <= hit.point[1] - center <= (title_dy2 + .004) * image.height]
                 matches = [name for name, aliases in lookup if any(_skill_text(h.text) in aliases for h in titles)]
-                if cost is None:
-                    costs = [hit for hit in fallback if hit.confidence >= .76 and .74 < hit.point[0]/image.width < .87
-                             and abs(hit.point[1] - center) <= .014 * image.height]
-                    cost = sane_number(costs, 1, 1000)
+            if len(matches) != 1:
+                continue
+            cost = sane_number(self.ocr.line(
+                image, (cost_x1, relative_y + cost_dy1, cost_x2, relative_y + cost_dy2)), 1, 1000)
+            if cost is None:
+                if fallback is None:
+                    fallback = self.ocr.scan(image, (.08, spec["buttons"][1], .87, spec["buttons"][3]))
+                titles = [hit for hit in fallback if hit.confidence >= .76 and hit.point[0] < image.width * .67
+                          and (title_dy1 - .003) * image.height <= hit.point[1] - center <= (title_dy2 + .004) * image.height]
+                rescanned = [name for name, aliases in lookup if any(_skill_text(h.text) in aliases for h in titles)]
+                if rescanned != matches:
+                    continue
+                costs = [hit for hit in fallback if hit.confidence >= .76 and .74 < hit.point[0]/image.width < .87
+                         and abs(hit.point[1] - center) <= .014 * image.height]
+                cost = sane_number(costs, 1, 1000)
             if len(matches) == 1 and cost is not None:
                 rows.append((matches[0], cost, (left + x + w // 2, center)))
         return rows

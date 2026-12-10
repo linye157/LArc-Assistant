@@ -25,7 +25,7 @@ ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
                  max_failure=15, settle=.48, *, review_skills=False, transition_wait=0, training_reader=None,
-                 core_skills=()):
+                 core_skills=(), extra_skills=(), extra_reserve=450):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
@@ -34,6 +34,8 @@ class Runner:
         self.transition_wait = transition_wait
         self.training_reader = training_reader
         self.core_skills = tuple(dict.fromkeys(core_skills))
+        self.extra_skills = tuple(dict.fromkeys(extra_skills))
+        self.extra_reserve = extra_reserve
         self.state = None
         self._pending_turn = None
         self._race_open = None
@@ -494,18 +496,20 @@ class Runner:
         # uniques not present in the generic planner catalog.
         targets = {name: catalog.get(name, {"name": name}) for name in self.core_skills
                    if name not in self._learned_skills}
-        if self.core_skills and not targets:
+        extras = {name: catalog[name] for name in self.extra_skills
+                  if name in catalog and name not in self.core_skills and name not in self._learned_skills}
+        lookup = {**targets, **extras} if self.core_skills else catalog
+        if self.core_skills and not lookup:
             self._skills_checked = self.state.turn
             self._leave_skills(image, page)
             return
-        lookup = targets if self.core_skills else catalog
         for top in self._skill_frames(image, page, 1):
             pass
         candidates = {}
         for current in self._skill_frames(top, page, -1):
             for name, cost, _ in self.vision.visible_skills(current, page, lookup):
                 candidates[name] = {**lookup[name], "cost": cost}
-            if targets and candidates.keys() >= targets.keys():
+            if self.core_skills and candidates.keys() >= lookup.keys():
                 break
         if self.core_skills:
             selection, budget = [], points
@@ -522,6 +526,17 @@ class Runner:
                 selection.append(offer)
                 selected.add(name)
                 budget -= offer["cost"]
+            blocked = selected | self._learned_skills
+            core_entries = [catalog.get(name, {}) for name in blocked]
+            if extras:
+                optional = (offer for name, offer in candidates.items() if name in extras
+                            and offer.get("replaces") not in blocked
+                            and not any(core.get("replaces") == name
+                                        or core.get("family") and core["family"] == offer.get("family")
+                                        for core in core_entries))
+                covered = blocked | {entry["replaces"] for entry in core_entries if entry.get("replaces")}
+                leftover = max(0, budget - self.extra_reserve) if targets.keys() - covered else budget
+                selection.extend(recommend_skills(optional, blocked, leftover, self.state, self.plan, self.race))
         else:
             selection = recommend_skills(candidates.values(), self._learned_skills, points,
                                          self.state, self.plan, self.race)
@@ -591,6 +606,16 @@ class Runner:
                     self._click(current, page, "confirm")
                     self._skill_draft = None
                     return
+        optional_names = set(self.extra_skills) - set(self.core_skills)
+        if pending.keys() <= optional_names and draft["picked"]:
+            # Drop only unselected optional proposals. The confirmation list and
+            # resulting balance still have to match the actual checked rows.
+            self.report("log", "未重新定位的追加技能不再回扫：" + "、".join(pending))
+            draft["choices"] = [e for e in draft["choices"] if e["name"] not in pending]
+            self._skill_batch = {key: draft[key] for key in ("choices", "points_before", "remaining")}
+            self._click(current, page, "confirm")
+            self._skill_draft = None
+            return
         raise ReadError("没有重新定位全部待选技能；保留已勾选项目，请核对：" + "、".join(pending))
 
     def _skill_row_is_acquired(self, image, page, skill):

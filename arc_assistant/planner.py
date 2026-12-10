@@ -401,7 +401,8 @@ def score_actions(state, actions, plan, scenario, max_failure=15):
     last_training = bool(mandatory and mandatory.get("final") and mandatory["turn"] == state.turn + 1)
     departure = next((turn for turn in scenario.get("expedition_starts", ())
                       if 0 < turn - state.turn <= 2), None)
-    milestones = [m for m in plan.training_milestones if state.turn < m["before_turn"]]
+    milestones = [m for m in plan.training_milestones
+                  if m.get("from_turn", 1) <= state.turn < m["before_turn"]]
     for action in actions:
         if action.failure > max_failure or action.kind == "train" and state.ailments:
             continue

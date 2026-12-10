@@ -196,6 +196,41 @@ class ClosingAndHomeTests(unittest.TestCase):
                 runner._buy_visible_skills(window.capture(), 'skills', points, catalog)
                 self.assertEqual([x['name'] for x in runner._skill_draft['choices']], expected)
 
+    def test_extras_use_only_surplus_and_never_duplicate_core_family(self):
+        for missing, expected in ((False, {'核心', '额外'}), (True, set())):
+            with self.subTest(missing=missing):
+                runner, window, messages = test_core.RunnerTest().runner()
+                runner.core_skills = ('核心',)
+                runner.extra_skills = ('白技', '额外', '未知')
+                runner.state = runner.vision.home(window.capture(), 'home')
+                catalog = {'核心': {'name': '核心', 'kind': 'mid_speed', 'replaces': '白技'},
+                           '白技': {'name': '白技', 'kind': 'mid_speed'},
+                           '额外': {'name': '额外', 'kind': 'mid_speed'}}
+                offers = {'白技': 70, '额外': 150, **({} if missing else {'核心': 200})}
+                runner.vision.visible_skills = Mock(side_effect=lambda im, page, names: [
+                    (name, cost, (1, 1)) for name, cost in offers.items() if name in names])
+                runner._skill_frames = Mock(side_effect=lambda im, page, direction: iter((im,)))
+                runner._continue_skill_draft = Mock()
+                runner._leave_skills = Mock()
+                runner._available = Mock(return_value=False)
+                runner._buy_visible_skills(window.capture(), 'skills', 500, catalog)
+                choices = runner._skill_draft['choices'] if runner._skill_draft else []
+                self.assertEqual({x['name'] for x in choices}, expected)
+
+    def test_unlocated_optional_is_dropped_but_core_confirmation_still_used(self):
+        runner, window, _ = test_core.RunnerTest().runner()
+        runner.core_skills, runner.extra_skills = ('核心',), ('额外',)
+        runner._skill_draft = {'choices': [{'name': '核心', 'cost': 200}, {'name': '额外', 'cost': 100}],
+                               'points_before': 500, 'remaining': 300, 'picked': ['核心']}
+        image = window.capture()
+        runner.vision.visible_skills = Mock(return_value=[])
+        runner._skill_frames = Mock(side_effect=lambda im, page, direction: iter((im,)))
+        runner._click = Mock()
+        runner._continue_skill_draft(image, 'skills', {})
+        self.assertEqual(runner._skill_batch['choices'], [{'name': '核心', 'cost': 200}])
+        self.assertEqual(runner._skill_batch['remaining'], 300)
+        runner._click.assert_called_once_with(image, 'skills', 'confirm')
+
     def test_unavailable_core_does_not_fall_back_to_filler(self):
         runner, window, messages = test_core.RunnerTest().runner()
         runner.core_skills = ('核心',)

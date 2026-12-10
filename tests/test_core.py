@@ -632,7 +632,7 @@ class RaceProfileTest(unittest.TestCase):
         from dataclasses import replace
 
         raw = read_json(DATA / "profiles" / "kyoto-3200-kitasan-front.json")
-        raw["training_milestones"] = [{"stat": "stamina", "target": 315, "before_turn": 34, "bonus": 2.8}]
+        raw["training_milestones"] = [{"stat": "stamina", "target": 315, "from_turn": 22, "before_turn": 34, "bonus": 2.8}]
         with TemporaryDirectory() as directory:
             path = Path(directory) / "profile.json"
             write_json(path, raw)
@@ -647,7 +647,7 @@ class RaceProfileTest(unittest.TestCase):
         original = replace(plan, training_milestones=())
         safe = Action("stamina", "train", "stamina", {"stamina": 25})
         unsafe = Action("unsafe", "train", "unsafe", {"stamina": 100}, failure=12)
-        for turn, stamina, expect_change in ((33, 230, True), (34, 230, False), (33, 315, False)):
+        for turn, stamina, expect_change in ((21, 230, False), (22, 230, True), (33, 230, True), (34, 230, False), (33, 315, False)):
             state = State(turn, {**dict.fromkeys(STATS, 300), "stamina": stamina}, 70, 3)
             result = score_actions(state, [safe, unsafe], plan, scenario, 8)
             baseline = score_actions(state, [safe, unsafe], original, scenario, 8)

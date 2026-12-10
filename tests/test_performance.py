@@ -9,7 +9,7 @@ from PIL import Image
 from arc_assistant.android import AndroidWindow, decode_raw_frame
 from arc_assistant.bench import measure
 from arc_assistant.data import STATS
-from arc_assistant.vision import ReadError, Vision, template_for
+from arc_assistant.vision import OCR, ReadError, Vision, template_for
 import test_core
 
 
@@ -57,6 +57,19 @@ class CaptureTest(TestCase):
         self.assertEqual(report['raw']['samples'], 0)
         for w in (png, raw):
             w.click.assert_not_called()
+
+
+class OCRCacheTest(TestCase):
+    def test_line_cache_reuses_only_identical_pixels_and_reports_current_coordinates(self):
+        reader = OCR()
+        reader._engine = Mock(side_effect=[([('120', .97)], None), ([('128', .98)], None)])
+        frame = Image.new('RGB', (80, 80), 'white')
+        self.assertEqual(reader.line(frame, (0, 0, .5, .5))[0].text, '120')
+        self.assertEqual(reader.line(frame, (.5, .5, 1, 1))[0].point, (60, 60))
+        changed = frame.copy()
+        changed.putpixel((60, 60), (1, 2, 3))
+        self.assertEqual(reader.line(changed, (.5, .5, 1, 1))[0].text, '128')
+        self.assertEqual(reader._engine.call_count, 2)
 
 
 class PipelinedScanTest(TestCase):

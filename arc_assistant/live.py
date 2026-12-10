@@ -41,12 +41,18 @@ def main():
     parser.add_argument("--review-skills", action="store_true", help="购技后、提交育成结束前停下核对实际已学技能")
     parser.add_argument("--core-skill", action="append", default=[], metavar="名称",
                         help="局末只扫描和购买明确指定的核心技，按指定顺序保留预算（可重复）")
+    parser.add_argument("--extra-skill", action="append", default=[], metavar="名称",
+                        help="同次扫描中查找经核准的追加技能，只花核心以外的预算（可重复）")
+    parser.add_argument("--extra-reserve", type=int, default=450, metavar="SP",
+                        help="有核心技未确认时为补查保留的技能点，默认 450")
     parser.add_argument("--resume", action="store_true", help="核对并恢复该目录中上次暂停的养成")
     parser.add_argument("--refresh-profile", action="store_true", help="续跑时更新同一方案的技能和事件资料；须保持赛事、跑法与五维目标")
     parser.add_argument("--output", type=Path, default=ROOT / "verification" / "next-live")
     args = parser.parse_args()
     if args.seconds <= 0 or not 1 <= args.until_turn <= 68:
         parser.error("时限须为正数，停止回合须在 1–68")
+    if not 0 <= args.extra_reserve <= 5000:
+        parser.error("--extra-reserve 须在 0–5000")
     try:
         if args.backend != "adb" and args.adb_capture != "png":
             parser.error("--adb-capture 仅适用于 ADB 后端")
@@ -65,6 +71,8 @@ def main():
         profile = recipe.profile if recipe else load_profile(args.profile) if args.profile else None
         if args.core_skill and (not profile or not args.review_skills):
             parser.error("--core-skill 需要指定方案与 --review-skills")
+        if args.extra_skill and not args.core_skill:
+            parser.error("--extra-skill 必须与 --core-skill 同用")
         checkpoint = args.output / "current.json"
         if args.resume and not checkpoint.is_file():
             parser.error("找不到本局断点；续跑不会创建新记录")
@@ -123,7 +131,8 @@ def main():
                               report, max_failure=8, settle=getattr(window, "settle", .48),
                               review_skills=args.review_skills, transition_wait=150 if args.supervise else 0,
                               training_reader=Vision(vision.layout).training if args.fast_scan else None,
-                              core_skills=args.core_skill)
+                              core_skills=args.core_skill, extra_skills=args.extra_skill,
+                              extra_reserve=args.extra_reserve)
     session = Session(runner, style, checkpoint, profile=profile, screenshots=args.screenshots, recipe=recipe)
     try:
         window.bring_to_front()

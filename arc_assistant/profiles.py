@@ -91,13 +91,16 @@ def load_profile(path):
         raise ValueError("training_bias 仅接受五维字段，倍率须在 0.5–2 之间")
     milestones = raw.get("training_milestones", [])
     if (not isinstance(milestones, list) or any(
-            not isinstance(m, dict) or set(m) != {"stat", "target", "before_turn", "bonus"}
+            not isinstance(m, dict)
+            or not {"stat", "target", "before_turn", "bonus"} <= set(m)
+            or set(m) - {"stat", "target", "before_turn", "bonus", "from_turn"}
             or not isinstance(m["stat"], str) or m["stat"] not in STATS
             or type(m["target"]) is not int or not 1 <= m["target"] <= targets[m["stat"]]
             or type(m["before_turn"]) is not int or not 2 <= m["before_turn"] <= 67
+            or type(m.get("from_turn", 1)) is not int or not 1 <= m.get("from_turn", 1) < m["before_turn"]
             or type(m["bonus"]) not in (int, float) or not 0 < m["bonus"] <= 4
             for m in milestones)):
-        raise ValueError("training_milestones 须指定五维字段、目标、截止回合及 0–4 的训练奖励倍率")
+        raise ValueError("training_milestones 须指定五维字段、目标、有效回合窗口及 0–4 的训练奖励倍率")
     if len({m["stat"] for m in milestones}) != len(milestones):
         raise ValueError("training_milestones 当前每项属性仅能指定一个阶段目标")
     if not isinstance(raw.get("target_basis"), str) or not raw["target_basis"].strip():
