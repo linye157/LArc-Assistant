@@ -215,6 +215,17 @@ class LiveContinuityTests(unittest.TestCase):
             runner.run()
         self.assertEqual(runner._simple_page.call_count, 95)
 
+    def test_skip_classifier_distinguishes_the_second_arrow_from_alignment_noise(self):
+        from PIL import ImageDraw
+        from arc_assistant.presentation import _reference, skip_mode
+
+        for mode in ('off', 'single', 'double'):
+            with self.subTest(mode=mode):
+                im = Image.new('RGB', (649, 1153))
+                im.paste(_reference(mode), (177, 1110))
+                ImageDraw.Draw(im).line((177, 1110, 177, 1136), fill='white', width=1)
+                self.assertEqual(skip_mode(im), mode)
+
     def test_skip_toggle_reads_each_distinct_next_mode(self):
         from arc_assistant.presentation import _reference, verify_fast_presentation
 

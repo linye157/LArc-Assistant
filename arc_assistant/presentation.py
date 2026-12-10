@@ -6,7 +6,7 @@ from PIL import Image, ImageChops, ImageStat
 from .data import DATA
 from .vision import HOME_PAGES, ReadError, crop
 
-_CONTROL = (177 / 649, 1110 / 1153, 272 / 649, 1137 / 1153)
+_CONTROL = (177 / 649, 1110 / 1153, 290 / 649, 1137 / 1153)
 _MODES = ("off", "single", "double")
 
 
