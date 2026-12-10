@@ -509,11 +509,19 @@ class Runner:
                 break
         if self.core_skills:
             selection, budget = [], points
+            selected = set()
             for name in targets:
                 offer = candidates.get(name)
-                if offer is not None and offer["cost"] <= budget:
-                    selection.append(offer)
-                    budget -= offer["cost"]
+                # An ordered allowlist can include a base as an explicit fallback.
+                # Only allocate it when the associated upgrade was not kept.
+                if (offer is None or offer["cost"] > budget
+                        or offer.get("replaces") in selected
+                        or any(catalog.get(other, {}).get("replaces") == name
+                               for other in selected | self._learned_skills)):
+                    continue
+                selection.append(offer)
+                selected.add(name)
+                budget -= offer["cost"]
         else:
             selection = recommend_skills(candidates.values(), self._learned_skills, points,
                                          self.state, self.plan, self.race)

@@ -173,6 +173,29 @@ class ClosingAndHomeTests(unittest.TestCase):
         self.assertEqual(runner._skill_draft['choices'], [{'name': '核心', 'cost': 160}])
         self.assertEqual(messages[-1][1]['unavailable'], [])
 
+    def test_explicit_base_is_reserved_only_when_upgrade_is_not_selected(self):
+        gold, base, unique = '金技', '白技', '继承'
+        catalog = {gold: {'name': gold, 'replaces': base}, base: {'name': base}}
+        for gold_offer, points, learned, expected in (
+            (True, 500, set(), [gold, unique]),
+            (False, 500, set(), [unique, base]),
+            (True, 200, set(), [unique, base]),
+            (False, 500, {gold}, [unique]),
+            (True, 500, {base}, [gold, unique]),
+        ):
+            with self.subTest(gold_offer=gold_offer, points=points, learned=learned):
+                runner, window, messages = test_core.RunnerTest().runner()
+                runner.core_skills = (gold, unique, base)
+                runner._learned_skills = learned
+                offers = {base: 70, unique: 120, **({gold: 330} if gold_offer else {})}
+                runner.vision.visible_skills = Mock(side_effect=lambda im, page, names: [
+                    (name, cost, (1, 1)) for name, cost in offers.items() if name in names])
+                runner._skill_frames = Mock(side_effect=lambda im, page, direction: iter((im,)))
+                runner._continue_skill_draft = Mock()
+                runner._available = Mock(return_value=False)
+                runner._buy_visible_skills(window.capture(), 'skills', points, catalog)
+                self.assertEqual([x['name'] for x in runner._skill_draft['choices']], expected)
+
     def test_unavailable_core_does_not_fall_back_to_filler(self):
         runner, window, messages = test_core.RunnerTest().runner()
         runner.core_skills = ('核心',)
