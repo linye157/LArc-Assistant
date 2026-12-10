@@ -14,7 +14,27 @@
       "red": "长距离",
       "red_stars": 3,
       "lineage_red_stars": 9,
-      "unique_stars": 3
+      "unique_stars": 3,
+      "blue_lineage": [
+        {
+          "stat": "stamina",
+          "stars": 3
+        },
+        {
+          "stat": "stamina",
+          "stars": 3
+        },
+        {
+          "stat": "power",
+          "stars": 3
+        }
+      ],
+      "white_skill_factors": [
+        {
+          "name": "示例目标白技1",
+          "stars": 2
+        }
+      ]
     },
     {
       "name": "示例亲本2",
@@ -27,7 +47,27 @@
       "red": "长距离",
       "red_stars": 3,
       "lineage_red_stars": 9,
-      "unique_stars": 3
+      "unique_stars": 3,
+      "blue_lineage": [
+        {
+          "stat": "power",
+          "stars": 3
+        },
+        {
+          "stat": "power",
+          "stars": 3
+        },
+        {
+          "stat": "stamina",
+          "stars": 3
+        }
+      ],
+      "white_skill_factors": [
+        {
+          "name": "示例目标白技1",
+          "stars": 2
+        }
+      ]
     }
   ],
   "deck": [
@@ -84,6 +124,10 @@
       "stamina",
       "power",
       "speed"
+    ],
+    "wanted_white_skills": [
+      "示例目标白技1",
+      "示例目标白技2"
     ]
   },
   "opening_aptitude": {

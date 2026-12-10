@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Phase 2: Run the saved build
 
-**Start from the saved plan if one exists.** Read the approved recipe in `verification/<event>/plan.md` (or its local handoff) and its `data/profiles/*.local.json` first. Do not replay guide videos or redo the roster audit for the same unchanged build. Recheck only the active career, rental availability, TP, entry aptitude/compatibility, and actual formation. If a rental is unavailable, use the recorded fallback or reopen just that decision.
+**Start from the saved plan if one exists.** Read the approved recipe in `verification/<event>/plan.md` (or its local handoff) and its `data/profiles/*.local.json` first. Do not replay guide videos or redo the roster audit for the same unchanged build. For a new career recheck the active career, rentals, TP, entry aptitude/compatibility and formation. If the recipe predates the blue-lineage gate, reopen only both parent choices; do not restart unrelated research. A rental fallback must pass the same gate.
 
 ## Prepare a profile only if missing or the build changed
 
@@ -26,6 +26,6 @@ disable-model-invocation: true
 
 ## Fast path for an audited recipe
 
-Use `docs/prep-workflow.md` and `python -m arc_assistant.prep <recipe> --check` when the plan has a local entry recipe. Reuse recalled parents and the saved deck; do not revisit the toolbox or retake all card detail screenshots on an unchanged lineup. If a rental is missing, rank only replacement candidates against the saved gate, verify the in-game representative/card through 菜单 → 好友 → 搜索 ID, follow only when needed for an authorized rental, and distinguish successful follow from an actual borrow. Keep trainer IDs local.
+Use `docs/prep-workflow.md` and `python -m arc_assistant.prep <recipe> --check` when the plan has a local entry recipe. Reuse the saved deck and only reuse parents when both lineages are verified 3+3+3 blue and the actual representatives still match. Do not proceed on direct-only or uncertain blue data. Keep the red aptitude and direct unique gates, then prefer the planned blue stat (power for the current Hanshin 1400 follow-up) and relevant white skill coverage. If a replacement is needed, follow the local shortlist policy in [Phase 1](../larc-competition-plan/SKILL.md) and verify the actual lineage before accepting the quote. For a rental, use 菜单 → 好友 → 搜索 ID only when needed, follow only when authorized, and distinguish successful follow from an actual borrow. Keep trainer IDs local. This new-start gate does not interrupt a verified career that is already in progress.
 
 For an authorized new career, `--prepare` advances only audited setup screens and stops at the final quote; `--audit-quote` is read-only. Reconfirm the actual parents and price before a human-approved single start; a mismatch is not a reason to try more clicks. For a new or paused career, `python -m arc_assistant.live --recipe <recipe> --supervise ...` binds the current deck and profile, reports slow transitions and waits without repeating submitted actions. Resume identity checks still apply. `python -m arc_assistant.trace <decisions.jsonl>` summarizes latency without copying personal content. Do not set a schedule or open another career just because one completed.

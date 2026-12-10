@@ -15,7 +15,7 @@
 - Core skills: name, source, phase/rank, guaranteed/conditional, substitutes and what is lost:
 - Five owned supports with actual levels (one per line):
 - One support rental: title, level, role, toolbox filter, private candidate reference and dated status (website vs. in-game verified); fallback and trade-off:
-- Owned direct parent (with lineage) and one borrowed parent: required unique/red factors, useful blue factors, toolbox filter and private candidate reference:
+- Owned direct parent and one borrowed parent: per lineage, record direct / two ancestors’ blue stats and stars (3+3+3), preferred-blue subtotal, needed white skill coverage, required red and direct unique, private references and in-game verification:
 - Five target stats in speed / stamina / power / guts / wisdom order, with assumptions:
 - Keep or reroll rule; fallback if the rental or critical skill is unavailable:
 - Remaining gates and what evidence would clear each:

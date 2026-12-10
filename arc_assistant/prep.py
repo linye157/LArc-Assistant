@@ -113,6 +113,7 @@ def _quote(image, ocr, recipe):
 
 def prepare(window, ui, recipe, *, advance=False, ocr=None, wait=time.sleep, clock=time.monotonic, report=print):
     """Default is a final-quote audit only. No code path presses 开始养成 (final confirmation)."""
+    recipe.verify_parent_lineages()
     ocr = ocr or OCR()
     permitted = tuple(CHECKS) if advance else ('quote',)
     def capture():
@@ -175,21 +176,26 @@ def main():
     group.add_argument('--audit-quote', action='store_true')
     group.add_argument('--audit-image', type=Path, help='离线核对最终确认截图')
     group.add_argument('--prepare', action='store_true')
+    parser.add_argument('--parent-slot', choices=('own', 'borrow'), default='borrow',
+                        help='--filters / --rank-parents 的亲本槽位，默认为借亲')
     parser.add_argument('--adb')
     parser.add_argument('--serial')
     args = parser.parse_args()
     try:
         recipe = load_recipe(args.recipe)
+        slot = int(args.parent_slot == 'borrow')
         if args.check:
-            print(f'配方已校验：{recipe.profile.identity}；2 亲本、6 张协助卡。')
+            recipe.verify_parent_lineages()
+            print(f'配方已校验：{recipe.profile.identity}；双亲各 9 星蓝、6 张协助卡。')
             return 0
         if args.filters:
-            print(json.dumps(recipe.search_filters(), ensure_ascii=False, indent=2))
+            print(json.dumps(recipe.search_filters(parent_slot=slot), ensure_ascii=False, indent=2))
             return 0
         if path := args.rank_parents or args.rank_supports:
             print('符合门槛的候选（文件中的 1 起始行序，仍需实机验证）：',
-                  shortlist(recipe, read_json(path), support=args.rank_supports is not None))
+                  shortlist(recipe, read_json(path), support=args.rank_supports is not None, parent_slot=slot))
             return 0
+        recipe.verify_parent_lineages()
         if not recipe.references:
             raise ValueError('请先用实机审核并保存本地开局参考画面')
         ui = PrepUI.load(recipe.references)

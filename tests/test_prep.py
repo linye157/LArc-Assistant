@@ -40,16 +40,70 @@ class RecipeTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_recipe(path)
 
-    def test_shortlist_hard_filters_then_prefers_three_star_blue(self):
+    def test_shortlist_requires_verified_nine_blue_and_preserves_red_unique_gates(self):
         r = self.recipe
-        same = r.parents[1]
-        rows = [{**same, 'blue': 'stamina', 'blue_stars': 2},
-                {**same, 'blue': 'stamina', 'red_stars': 2, 'lineage_red_stars': 8},
-                {**same, 'unique_stars': 2}, {**same, 'lineage_red_stars': 7},
-                {**same, 'blue': 'stamina'}, same, {**same, 'costume': '另一套'}]
-        self.assertEqual(shortlist(r, rows), [5, 6, 1])
+        row = r.parents[1]
+        legacy = {k: v for k, v in row.items() if k != 'blue_lineage'}
+        blue = lambda *stars: [{'stat': 'power', 'stars': n} for n in stars]
+        rows = [legacy, {**legacy, 'lineage_blue_stars': 9},
+                {**row, 'blue_lineage': blue(3, 2, 3)},
+                {**row, 'blue_lineage': blue(2, 3, 3)},  # inconsistent with the direct slot
+                {**row, 'blue_stars': 2, 'blue_lineage': blue(2, 3, 3)},
+                {**row, 'red_stars': 2, 'lineage_red_stars': 8},
+                {**row, 'unique_stars': 2}, {**row, 'lineage_red_stars': 7},
+                {**row, 'costume': '另一套'}, row]
+        self.assertEqual(shortlist(r, rows), [10])
         card = r.support_search
         self.assertEqual(shortlist(r, [{**card, 'level': 45}, card, {**card, 'title': '其他'}], support=True), [2])
+
+    def test_power_first_then_relevant_white_skill_coverage_and_stars(self):
+        r = replace(self.recipe, parent_search={**self.recipe.parent_search,
+                                                'preferred_blue': ['power']})
+        base = r.parents[1]
+        def candidate(blues, whites, rating=21000):
+            return {**base, 'blue': blues[0], 'rating': rating,
+                    'blue_lineage': [{'stat': k, 'stars': 3} for k in blues],
+                    'white_skill_factors': [{'name': name, 'stars': n} for name, n in whites]}
+        a, b = r.parent_search['wanted_white_skills']
+        rows = [candidate(('power', 'power', 'power'), [(a, 3), (a, 1), ('无关白技', 3)], 30000),
+                candidate(('stamina', 'power', 'power'), [(a, 3), (b, 3)]),
+                candidate(('power', 'power', 'power'), [(a, 2), (b, 1)]),
+                candidate(('power', 'power', 'power'), [(a, 3), (b, 2)]),
+                candidate(('power', 'power', 'power'), [(a, 3)]),
+                candidate(('power', 'power', 'stamina'), [(a, 3), (b, 3)])]
+        self.assertEqual(shortlist(r, rows), [4, 3, 1, 5, 2, 6])
+
+    def test_owned_slot_preserves_own_red_unique_and_uses_same_blue_gate(self):
+        r = self.recipe
+        own = r.parents[0]
+        unverified = {k: v for k, v in own.items() if k != 'blue_lineage'}
+        weaker = {**own, 'blue_lineage': [*own['blue_lineage'][:2], {'stat': 'power', 'stars': 2}]}
+        rows = [r.parents[1], unverified, own, {**own, 'source': 'borrow'}, weaker]
+        self.assertEqual(shortlist(r, rows, parent_slot=0), [3])
+        with self.assertRaisesRegex(ReadError, '自有亲本祖辈蓝因子不是各 3 星'):
+            replace(r, parents=(weaker, r.parents[1])).verify_parent_lineages()
+        filters = r.search_filters(parent_slot=0)['parent']
+        self.assertEqual(filters['source'], 'own')
+        self.assertEqual(filters['unique'], own['unique'])
+        self.assertEqual(filters['required_blue_stars_by_slot'], [3, 3, 3])
+        self.assertEqual(filters['min_lineage_blue_stars'], 9)
+
+    def test_legacy_recipe_can_load_but_cannot_prepare_new_career(self):
+        raw = json.loads(EXAMPLE.read_text(encoding='utf-8'))
+        raw['profile'] = str(self.recipe.profile_path.resolve())
+        for parent in raw['parents']:
+            parent.pop('blue_lineage')
+        raw['parents'][0]['blue_stars'] = 1
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'legacy.json'
+            path.write_text(json.dumps(raw), encoding='utf-8')
+            r = load_recipe(path)
+            r.verify_career(r.career)
+            w = Mock()
+            with self.assertRaisesRegex(ReadError, r'自有亲本本体蓝仅 1 星.*租借亲本未逐格核实'):
+                prepare(w, Mock(), r, advance=True)
+            w.capture.assert_not_called()
+            w.click.assert_not_called()
 
 
 class PrepWorkflowTest(unittest.TestCase):
