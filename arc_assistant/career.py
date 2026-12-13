@@ -44,6 +44,16 @@ def career_plan(career, race, scenario):
                 career.style, career.deck, (), targets, 0, (0, 0, 0), skills, ())
 
 
+def preview_plan(race, style, profile=None):
+    scenario = read_json(DATA / "larc.json")
+    if profile and (profile.race != race or profile.style != style):
+        raise ReadError("赛事或跑法与方案不符，请重新选择方案")
+    career = Career(scenario["id"], profile.character if profile else "未指定",
+                    profile.costume if profile else "", (), style)
+    plan = career_plan(career, race, scenario)
+    return profile.apply(career, plan, {}) if profile else plan
+
+
 def read_career(runner, style="late"):
     """Inspect the manually chosen lineup by opening read-only panels."""
     vision = runner.vision

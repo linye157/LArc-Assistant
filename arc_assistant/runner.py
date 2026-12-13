@@ -25,7 +25,7 @@ ONE_SHOT_FLOWS = frozenset({"flow_race_confirm", "flow_represent_confirm", "flow
 class Runner:
     def __init__(self, window, vision, scenario, plan, race, cancelled, report,
                  max_failure=15, settle=.48, *, review_skills=False, transition_wait=0, training_reader=None,
-                 core_skills=(), extra_skills=(), extra_reserve=450):
+                 core_skills=(), extra_skills=(), extra_reserve=450, training_map=None):
         self.window, self.vision = window, vision
         self.scenario, self.plan, self.race = scenario, plan, race
         self.cancelled, self.report = cancelled, report
@@ -33,6 +33,7 @@ class Runner:
         self.review_skills = review_skills
         self.transition_wait = transition_wait
         self.training_reader = training_reader
+        self.training_map = training_map
         self.core_skills = tuple(dict.fromkeys(core_skills))
         self.extra_skills = tuple(dict.fromkeys(extra_skills))
         self.extra_reserve = extra_reserve
@@ -233,11 +234,15 @@ class Runner:
         return image, page, candidates
 
     def _scan_training(self, image, page):
-        # The game may remember a tab. Read that one before switching away.
-        active = next((key for key in STATS if self._match_training(image, page, key)), None)
-        order = STATS if not active else (active, *(key for key in STATS if key != active))
-        scan = self._scan_training_pipelined if self.training_reader else self._scan_training_serial
-        image, page, candidates = scan(image, page, order)
+        if self.training_map:
+            from .training_feed import read_training
+            candidates = read_training(self.training_map, self.window.identity, self.state)
+        else:
+            # The game may remember a tab. Read that one before switching away.
+            active = next((key for key in STATS if self._match_training(image, page, key)), None)
+            order = STATS if not active else (active, *(key for key in STATS if key != active))
+            scan = self._scan_training_pipelined if self.training_reader else self._scan_training_serial
+            image, page, candidates = scan(image, page, order)
         if not self.state.overseas:
             fields = self.vision.fields(image, page, ("ss_members",))
             members = self.vision.number(image, page, "ss_members", fields, 1, 5)
@@ -494,8 +499,11 @@ class Runner:
             raise ReadError("技能页已有待提交项目，请先在游戏中核对或重置，再继续结算")
         # Explicit closing targets are a strict allowlist. They also cover inherited
         # uniques not present in the generic planner catalog.
+        # An explicit inherited unique can be absent from the catalog. A known
+        # skill rejected by the race filter must not re-enter as an unknown one.
+        known = {s["name"] for s in self.plan.skills if isinstance(s, dict)}
         targets = {name: catalog.get(name, {"name": name}) for name in self.core_skills
-                   if name not in self._learned_skills}
+                   if name not in self._learned_skills and (name in catalog or name not in known)}
         extras = {name: catalog[name] for name in self.extra_skills
                   if name in catalog and name not in self.core_skills and name not in self._learned_skills}
         lookup = {**targets, **extras} if self.core_skills else catalog

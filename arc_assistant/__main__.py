@@ -14,7 +14,8 @@ from PIL import Image, ImageTk
 
 from .android import AndroidWindow, devices, resolve_adb
 from .calibrate import Calibrator
-from .career import Career, career_plan
+from .career import Career, career_plan, preview_plan
+from . import jita
 from .data import (DATA, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
                    load_races, race_matches, read_json, search_wiki, write_json)
 from .planner import Action, State, fits_skill, score_actions
@@ -126,6 +127,7 @@ class Assistant(tk.Tk):
         self.profile_choice.pack(side="left", padx=6)
         self.profile_choice.bind("<<ComboboxSelected>>", self.choose_profile)
         ttk.Button(profile_row, text="导入方案", command=self.import_profile).pack(side="left")
+        ttk.Button(profile_row, text="姬塔日志与选技", command=lambda: self.guard(self.jita_panel)).pack(side="right")
         ttk.Label(planning, text="请在游戏中手动选角色、协助卡和继承。赛事是成品目标，剧本内比赛仍按赛程参加。",
                   foreground=MUTED).pack(anchor="w", pady=8)
         self.detail = tk.Text(planning, bg=WHITE, fg=INK, relief="flat", padx=13, pady=12,
@@ -310,7 +312,8 @@ class Assistant(tk.Tk):
     def _update_goal(self):
         style = self.target_style()
         race = self.race
-        plan = career_plan(Career(SCENARIO["id"], "待读取当前选手", "", (), style), race, SCENARIO)
+        matched = self.profile and self.profile.race == race and self.profile.style == style
+        plan = preview_plan(race, style, self.profile if matched else None)
         self.race_info.set(race.description + " · " + STYLE[style])
         labels = ("方向", "季节", "天气", "场地状态")
         unknown = [label for (key, label) in zip(RACE_OPTIONS, labels) if not getattr(race, key)]
@@ -318,8 +321,7 @@ class Assistant(tk.Tk):
         text = f"{race.name}　｜　{race.description}　｜　{STYLE[style]}\n\n"
         if unknown:
             text += "未指定：" + "、".join(unknown) + "（对应条件技能不计入）\n\n"
-        matched = self.profile and self.profile.race == race and self.profile.style == style
-        targets = self.profile.targets if matched else plan.targets
+        targets = plan.targets
         if matched:
             text += f"方案：{self.profile.identity} · {self.profile.costume} {self.profile.character}\n{self.profile.target_basis}\n\n"
         text += "五维目标（估算）\n" + "　".join(f"{STAT_LABELS[key]} {value}" for key, value in targets.items())
@@ -329,6 +331,66 @@ class Assistant(tk.Tk):
         self.detail.delete("1.0", "end")
         self.detail.insert("1.0", text)
         self.detail.configure(state="disabled")
+
+    def jita_panel(self):
+        if self.busy or self.connection.get() != "ADB 后台":
+            raise ReadError("请在助手空闲时选择 ADB 后台")
+        race, style = self.race, self.target_style()
+        plan = preview_plan(race, style, self.profile)
+        window = AndroidWindow(self.adb, self.window_choices.get() or None)
+        rows = jita.read_presets(window)
+        dialog = tk.Toplevel(self)
+        dialog.title("姬塔 · 只读日志与存档副本")
+        dialog.transient(self)
+        body = ttk.Frame(dialog, padding=16)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text=f"{window.serial}　{race.name}　{race.description}　{STYLE[style]}").pack(anchor="w")
+        status = tk.StringVar()
+
+        def refresh():
+            try:
+                status.set(jita.read_observation(window).describe())
+            except (ReadError, ValueError) as exc:
+                status.set(str(exc))
+
+        ttk.Label(body, textvariable=status, wraplength=740, foreground=MUTED).pack(anchor="w", pady=8)
+        ttk.Button(body, text="刷新历史记录", command=refresh).pack(anchor="w")
+        ttk.Label(body, text="选择要复制的存档。保留原角色、卡组、比赛跑法和训练权重，请核对是否适用。").pack(
+            anchor="w", pady=(16, 6))
+        slot = ttk.Combobox(body, state="readonly", values=[
+            f"{i}. {row['info']}　·　已设置 {len(jita.priorities(row))} 项" for i, row in enumerate(rows, 1)])
+        slot.pack(fill="x")
+        detail = tk.Text(body, width=84, height=15, wrap="word", padx=10, pady=8, state="disabled")
+        detail.pack(fill="both", expand=True, pady=10)
+
+        def preview():
+            save.configure(state="disabled")
+            detail.configure(state="normal")
+            detail.delete("1.0", "end")
+            detail.configure(state="disabled")
+            output, enabled, review = jita.recommend(rows, slot.current(), race, plan)
+            new = jita.priorities(output[-1])
+            old = jita.priorities(rows[slot.current()])
+            lines = [f"新增「{output[-1]['info']}」　禁用 {list(new.values()).count('禁用')} 项，"
+                     f"重新启用 {sum(old.get(k) == '禁用' and v != '禁用' for k, v in new.items())} 项"]
+            for key, title in (("1", "核心"), ("2", "优先"), ("-1", "结算优先"), ("-2", "结算备选")):
+                lines.append(title + "　" + ("、".join(n for n, p in enabled if p == key) or "无"))
+            lines.append("需人工核对，未推荐　" + ("、".join(review) or "无"))
+            lines.append("只覆盖已知 ID 和此设备存档中出现的 ID。未收录技能仍可能被姬塔补点。")
+            detail.configure(state="normal")
+            detail.insert("1.0", "\n\n".join(lines))
+            detail.configure(state="disabled")
+
+            def export():
+                path = jita.export_copy(output)
+                messagebox.showinfo("仅写入电脑，未修改模拟器", str(path), parent=dialog)
+
+            save.configure(state="normal", command=lambda: self.guard(export))
+
+        save = ttk.Button(body, text="导出本地副本", state="disabled")
+        save.pack(anchor="e")
+        slot.bind("<<ComboboxSelected>>", lambda _: self.guard(preview))
+        refresh()
 
     def _connection_changed(self, _=None):
         self.window_choices.set("")

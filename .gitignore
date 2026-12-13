@@ -15,6 +15,9 @@ data/inventory*.json
 /screenshots/
 /logs/
 /data/local/
+*.apk
+smzz*.json
+smzz*.lr
 *.local.json
 *.log
 checkpoint.json
