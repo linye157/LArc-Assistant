@@ -8,7 +8,7 @@ import webbrowser
 from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -16,6 +16,7 @@ from .android import AndroidWindow, devices, resolve_adb
 from .calibrate import Calibrator
 from .career import Career, career_plan, preview_plan
 from . import jita
+from .jita_run import check_ownership, handoff_path, supervise
 from .data import (DATA, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
                    load_races, race_matches, read_json, search_wiki, write_json)
 from .planner import Action, State, fits_skill, score_actions
@@ -127,6 +128,7 @@ class Assistant(tk.Tk):
         self.profile_choice.pack(side="left", padx=6)
         self.profile_choice.bind("<<ComboboxSelected>>", self.choose_profile)
         ttk.Button(profile_row, text="导入方案", command=self.import_profile).pack(side="left")
+        ttk.Button(profile_row, text="姬塔单局", command=lambda: self.start("jita")).pack(side="left", padx=6)
         ttk.Button(profile_row, text="姬塔日志与选技", command=lambda: self.guard(self.jita_panel)).pack(side="right")
         ttk.Label(planning, text="请在游戏中手动选角色、协助卡和继承。赛事是成品目标，剧本内比赛仍按赛程参加。",
                   foreground=MUTED).pack(anchor="w", pady=8)
@@ -550,6 +552,22 @@ class Assistant(tk.Tk):
             if profile and (profile.race != race or profile.style != style):
                 raise ReadError("赛事或跑法已调整；请选择匹配方案，或切换到普通赛事设置")
             window = self.window()
+            core = ()
+            if mode == "jita":
+                if not profile or not isinstance(window, AndroidWindow):
+                    raise ReadError("姬塔单局需要选择已备赛方案和 ADB 实例")
+                skills = [s["name"] for s in profile.skills if s.get("required") and fits_skill(s, race, style)]
+                selected = simpledialog.askstring("姬塔 v26.3 · 仅当前局",
+                    f"{window.serial} · {profile.costume} {profile.character} · {STYLE[style]}\n"
+                    "确认后配置并启动一次，不用闹钟。姬塔停下后助手只买下列技能，结束前暂停。\n"
+                    "按优先顺序用顿号隔开，请补齐继承和进化原技能。F8 只停助手，姬塔需在模拟器中停。",
+                    initialvalue="、".join(skills), parent=self)
+                if selected is None:
+                    return
+                core = tuple(name.strip() for name in selected.split("、") if name.strip())
+                if not core:
+                    raise ReadError("请先填写允许购买的技能")
+                self.tabs.select(self.live_tab)
             if not 0 <= risk <= 50:
                 raise ReadError("失败率上限需在 0–50%")
             write_json(SETTINGS, {"race": asdict(race), "style": style, "risk": risk, "adb": self.adb,
@@ -561,22 +579,32 @@ class Assistant(tk.Tk):
                 self.messages.put((tag, value))
 
             runner = Runner(window, Vision(deepcopy(self.layout)), SCENARIO, None, race,
-                            self.stop_signal.is_set, report, risk, settle=getattr(window, "settle", .48))
+                            self.stop_signal.is_set, report, risk, settle=getattr(window, "settle", .48),
+                            review_skills=mode == "jita", core_skills=core,
+                            transition_wait=150 if mode == "jita" else 0)
             session = Session(runner, style, profile=profile)
+            check_ownership(session.checkpoint)
             window.bring_to_front()
 
             def perform():
-                session.prepare(resume=mode == "resume", track=mode not in {"inspect", "preview"})
+                page = session.prepare(resume=mode == "resume", track=mode not in {"inspect", "preview"})
                 status = "paused"
                 try:
-                    if mode == "preview":
+                    if mode == "jita":
+                        supervise(session, 0, page)
+                        runner.run()
+                        status = "completed"
+                    elif mode == "preview":
                         runner.preview()
                     elif mode != "inspect":
                         runner.run(continuous=mode in {"auto", "resume"})
                         if mode in {"auto", "resume"}:
                             status = "completed"
                 finally:
-                    session.save(status)
+                    if handoff_path(session.checkpoint).exists():
+                        self.messages.put(("log", "姬塔可能仍在运行，请在雷电中确认。勿同时操作。"))
+                    else:
+                        session.save(status)
             self._worker(perform, "正在核对赛程、当前编成与读数… · F8 停止")
         self.guard(begin)
 
@@ -625,6 +653,8 @@ class Assistant(tk.Tk):
                         self._log(f"【{card['title']}】{card['name']} Lv.{card['level']}{suffix}")
                 elif tag == "skill_plan":
                     self._log("结算技能：" + "、".join(f"{x['name']} ({x['cost']})" for x in value["selected"]))
+                elif tag == "status" and value.get("status") == "jita":
+                    self.status.set("姬塔正在单局训练 · F8 只停止助手，姬塔需在模拟器中停止")
                 elif tag == "races":
                     if value:
                         self.races.extend(r for r in value if r.id not in {x.id for x in self.races})
