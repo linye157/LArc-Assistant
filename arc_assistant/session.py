@@ -74,6 +74,12 @@ class Session:
 
     def _restore(self, saved, *, same_turn):
         self.directory = self.checkpoint.parent / saved["id"]
+        # An interrupted handoff must not fall back to the entire skill catalog.
+        if saved.get("skill_list") and not self.runner.core_skills:
+            skills = saved["skill_list"]
+            self.runner.core_skills = tuple(skills["core"])
+            self.runner.extra_skills = tuple(skills["extra"])
+            self.runner.extra_reserve = skills["reserve"]
         keys = RUNTIME_KEYS if same_turn else ("_learned_skills",)
         for key in keys:
             if key in saved.get("runtime", {}):
@@ -275,6 +281,9 @@ class Session:
                     "targets": r.plan.targets,
                     "runtime": {key: sorted(value) if isinstance(value, set) else value
                                 for key in RUNTIME_KEYS if (value := getattr(r, key, None)) is not None}}
+        if r.core_skills:
+            snapshot["skill_list"] = {"core": r.core_skills, "extra": r.extra_skills,
+                                      "reserve": r.extra_reserve}
         write_json(self.directory / "checkpoint.json", snapshot)
         write_json(self.checkpoint, snapshot)
         write_json(self.directory / "career.json", snapshot["career"])

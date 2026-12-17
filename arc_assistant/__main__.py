@@ -17,7 +17,8 @@ from .calibrate import Calibrator
 from .career import Career, career_plan, preview_plan
 from . import jita
 from .jita_run import check_ownership, handoff_path, supervise
-from .data import (DATA, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
+from .jita_tasks import EVENTS, RaceTasks
+from .data import (DATA, DISTANCES, SURFACES, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
                    load_races, race_matches, read_json, search_wiki, write_json)
 from .planner import Action, State, fits_skill, score_actions
 from .profiles import available_profiles, load_profile
@@ -119,6 +120,7 @@ class Assistant(tk.Tk):
         race_row.pack(fill="x", pady=(8, 12))
         ttk.Label(race_row, textvariable=self.race_info, foreground=MUTED).pack(side="left")
         ttk.Button(race_row, text="打开赛事来源", command=self.open_source).pack(side="right")
+        ttk.Button(race_row, text="姬塔赛事助手", command=lambda: self.guard(self.race_tasks)).pack(side="right", padx=6)
         profile_row = ttk.Frame(planning)
         profile_row.pack(fill="x")
         ttk.Label(profile_row, text="已备赛方案").pack(side="left")
@@ -129,6 +131,7 @@ class Assistant(tk.Tk):
         self.profile_choice.bind("<<ComboboxSelected>>", self.choose_profile)
         ttk.Button(profile_row, text="导入方案", command=self.import_profile).pack(side="left")
         ttk.Button(profile_row, text="姬塔单局", command=lambda: self.start("jita")).pack(side="left", padx=6)
+        ttk.Button(profile_row, text="选技名单", command=lambda: self.guard(self.skill_list)).pack(side="left")
         ttk.Button(profile_row, text="姬塔日志与选技", command=lambda: self.guard(self.jita_panel)).pack(side="right")
         ttk.Label(planning, text="请在游戏中手动选角色、协助卡和继承。赛事是成品目标，剧本内比赛仍按赛程参加。",
                   foreground=MUTED).pack(anchor="w", pady=8)
@@ -334,19 +337,143 @@ class Assistant(tk.Tk):
         self.detail.insert("1.0", text)
         self.detail.configure(state="disabled")
 
+    def race_tasks(self):
+        if self.busy or self.connection.get() != "ADB 后台":
+            raise ReadError("请在助手空闲时选择 ADB 后台和目标雷电实例")
+        window = self.window(raw=True)
+        dialog = tk.Toplevel(self)
+        dialog.title(f"姬塔赛事助手 · {window.serial}")
+        dialog.transient(self)
+        body = ttk.Frame(dialog, padding=16)
+        body.pack()
+        ttk.Label(body, text="先停止姬塔。每次执行一项，F8 停止。不会报名、确认出赛或吃钻。").pack(anchor="w")
+
+        def run(action):
+            if self.busy:
+                raise ReadError("请先停止正在运行的操作")
+            dialog.destroy()
+            self.tabs.select(self.live_tab)
+            self.stop_signal.clear()
+
+            def work():
+                tasks = RaceTasks(window, self.stop_signal.is_set)
+                self.messages.put(("log", action(tasks)))
+
+            self._worker(work, "正在核对赛事画面… · F8 停止")
+
+        def button(parent, text, action):
+            ttk.Button(parent, text=text, command=lambda: self.guard(lambda: run(action))).pack(side="left", padx=3)
+
+        def row(title):
+            panel = ttk.LabelFrame(body, text=title, padding=10)
+            panel.pack(fill="x", pady=(12, 0))
+            return panel
+
+        panel = row("姬塔常规页 · 滚动到日常传奇赛、限时传奇赛、限时打大赛同时可见")
+        button(panel, "关闭这三项原任务", lambda t: t.disable())
+        panel = row("日常传奇赛选人页 · 显示评价分，按本场实际条件选择")
+        distance = ttk.Combobox(panel, values=tuple(DISTANCES.values()), state="readonly", width=9)
+        surface = ttk.Combobox(panel, values=tuple(SURFACES.values()), state="readonly", width=9)
+        distance.pack(side="left")
+        surface.pack(side="left", padx=5)
+
+        def choose():
+            if min(distance.current(), surface.current()) < 0:
+                raise ReadError("请核对比赛距离与场地")
+            d, s = tuple(DISTANCES)[distance.current()], tuple(SURFACES)[surface.current()]
+            run(lambda t: t.select(d, s))
+
+        ttk.Button(panel, text="预览本屏并按适应性选人", command=lambda: self.guard(choose)).pack(side="left")
+        panel = row("游戏赛事页或赛事活动页 · 仅进入目标活动")
+        for task in EVENTS:
+            button(panel, task, lambda t, name=task: t.enter(name))
+
+    def skill_list(self):
+        profile = self.profile
+        if not profile or self.busy:
+            raise ReadError("请在空闲时选择已备赛方案")
+        plan = preview_plan(self.race, self.target_style(), profile)
+        saved = jita.profile_list(profile, plan)
+        available = [s["name"] for s in plan.skills if jita.eligible(s, profile.race, profile.style)]
+        known = {s["name"] for s in plan.skills}
+        inherited = [n for k, n in read_json(DATA / "jita-skills.json").items()
+                     if k.startswith("1") and n not in known]
+        dialog = tk.Toplevel(self)
+        dialog.title("姬塔 · 选技名单")
+        dialog.transient(self)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=14)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text=f"{profile.character} · {profile.race.name} · {STYLE[profile.style]}").pack(anchor="w")
+        ttk.Label(body, text="多选后分组。核心按顺序尝试，备选用剩余点数。其余全部禁用。继承固有请核对亲本。").pack(
+            anchor="w", pady=6)
+        tree = ttk.Treeview(body, columns=("group", "name", "note"), show="headings", height=14)
+        for key, label, width in (("group", "分组", 90), ("name", "技能", 270), ("note", "说明", 260)):
+            tree.heading(key, text=label)
+            tree.column(key, width=width)
+        scroll = ttk.Scrollbar(body, command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        tree.pack(fill="both", expand=True)
+        names = list(dict.fromkeys((*saved.core, *saved.extra, *available, *inherited, *saved.deny)))
+        for name in names:
+            group = "禁用" if name in saved.deny else "核心" if name in saved.core else "备选" if name in saved.extra else "禁用"
+            note = "额外继承 · 仅可设核心" if name in inherited else profile.evolutions.get(name, "")
+            tree.insert("", "end", iid=name, values=(group, name, note))
+
+        def assign(group):
+            for name in tree.selection():
+                if group == "备选" and name in inherited:
+                    raise ReadError("额外继承仅可设为核心或禁用")
+            for name in tree.selection():
+                tree.set(name, "group", group)
+
+        def promote():
+            for name in reversed(tree.selection()):
+                tree.set(name, "group", "核心")
+                tree.move(name, "", 0)
+            tree.yview_moveto(0)
+
+        def save():
+            lists = jita.SkillList(*(tuple(n for n in tree.get_children() if tree.set(n, "group") == g)
+                                     for g in ("核心", "备选", "禁用")))
+            jita.save_list(profile, plan, lists)
+            dialog.destroy()
+            self.status.set("名单已保存，当前版本的姬塔单局和存档导出将自动使用")
+
+        bar = ttk.Frame(body)
+        bar.pack(fill="x", pady=8)
+        for label in ("核心", "备选", "禁用"):
+            ttk.Button(bar, text=label, command=lambda g=label: self.guard(lambda: assign(g))).pack(side="left")
+        ttk.Button(bar, text="核心置顶", command=promote).pack(side="left")
+        ttk.Button(bar, text="保存到本方案", command=lambda: self.guard(save)).pack(side="right")
+
     def jita_panel(self):
         if self.busy or self.connection.get() != "ADB 后台":
             raise ReadError("请在助手空闲时选择 ADB 后台")
         race, style = self.race, self.target_style()
         plan = preview_plan(race, style, self.profile)
-        window = AndroidWindow(self.adb, self.window_choices.get() or None)
-        rows = jita.read_presets(window)
+        profile = self.profile
+        skills = jita.profile_list(profile, plan) if profile and jita.list_path(profile).exists() else None
+        try:
+            window = AndroidWindow(self.adb, self.window_choices.get() or None)
+        except ReadError as exc:
+            index = simpledialog.askinteger("只读雷电存档", f"{exc}\n输入多开器实例编号读取存档（不读取日志）",
+                                            minvalue=0, maxvalue=999, parent=self)
+            if index is None:
+                return
+            window = None
+            rows = jita.ld_presets(self.adb, index)
+            device = f"雷电 #{index}"
+        else:
+            rows = jita.read_presets(window)
+            device = window.serial
         dialog = tk.Toplevel(self)
         dialog.title("姬塔 · 只读日志与存档副本")
         dialog.transient(self)
         body = ttk.Frame(dialog, padding=16)
         body.pack(fill="both", expand=True)
-        ttk.Label(body, text=f"{window.serial}　{race.name}　{race.description}　{STYLE[style]}").pack(anchor="w")
+        ttk.Label(body, text=f"{device}　{race.name}　{race.description}　{STYLE[style]}").pack(anchor="w")
         status = tk.StringVar()
 
         def refresh():
@@ -356,7 +483,10 @@ class Assistant(tk.Tk):
                 status.set(str(exc))
 
         ttk.Label(body, textvariable=status, wraplength=740, foreground=MUTED).pack(anchor="w", pady=8)
-        ttk.Button(body, text="刷新历史记录", command=refresh).pack(anchor="w")
+        if window:
+            ttk.Button(body, text="刷新历史记录", command=refresh).pack(anchor="w")
+            refresh()
+        ttk.Label(body, text="使用本方案已保存的名单" if skills else "使用通用推荐，可在选技名单中限定范围").pack(anchor="w")
         ttk.Label(body, text="选择要复制的存档。保留原角色、卡组、比赛跑法和训练权重，请核对是否适用。").pack(
             anchor="w", pady=(16, 6))
         slot = ttk.Combobox(body, state="readonly", values=[
@@ -370,7 +500,7 @@ class Assistant(tk.Tk):
             detail.configure(state="normal")
             detail.delete("1.0", "end")
             detail.configure(state="disabled")
-            output, enabled, review = jita.recommend(rows, slot.current(), race, plan)
+            output, enabled, review = jita.recommend(rows, slot.current(), race, plan, skills)
             new = jita.priorities(output[-1])
             old = jita.priorities(rows[slot.current()])
             lines = [f"新增「{output[-1]['info']}」　禁用 {list(new.values()).count('禁用')} 项，"
@@ -392,7 +522,6 @@ class Assistant(tk.Tk):
         save = ttk.Button(body, text="导出本地副本", state="disabled")
         save.pack(anchor="e")
         slot.bind("<<ComboboxSelected>>", lambda _: self.guard(preview))
-        refresh()
 
     def _connection_changed(self, _=None):
         self.window_choices.set("")
@@ -552,19 +681,30 @@ class Assistant(tk.Tk):
             if profile and (profile.race != race or profile.style != style):
                 raise ReadError("赛事或跑法已调整；请选择匹配方案，或切换到普通赛事设置")
             window = self.window()
-            core = ()
+            core = extra = ()
             if mode == "jita":
                 if not profile or not isinstance(window, AndroidWindow):
                     raise ReadError("姬塔单局需要选择已备赛方案和 ADB 实例")
-                skills = [s["name"] for s in profile.skills if s.get("required") and fits_skill(s, race, style)]
+                plan = preview_plan(race, style, profile)
+                skills = jita.profile_list(profile, plan)
+                use_list = jita.list_path(profile).exists()
+                if use_list:
+                    skills = skills.checked(race, plan)
+                    extra = skills.extra
                 selected = simpledialog.askstring("姬塔 v26.3 · 仅当前局",
                     f"{window.serial} · {profile.costume} {profile.character} · {STYLE[style]}\n"
                     "确认后配置并启动一次，不用闹钟。姬塔停下后助手只买下列技能，结束前暂停。\n"
-                    "按优先顺序用顿号隔开，请补齐继承和进化原技能。F8 只停助手，姬塔需在模拟器中停。",
-                    initialvalue="、".join(skills), parent=self)
+                    f"备选（缺核心预留 450 SP）　{'、'.join(extra) or '无'}\n"
+                    "核心按优先顺序用顿号隔开。F8 只停助手，姬塔需在模拟器中停。",
+                    initialvalue="、".join(skills.core), parent=self)
                 if selected is None:
                     return
                 core = tuple(name.strip() for name in selected.split("、") if name.strip())
+                if use_list:
+                    checked = jita.SkillList(core, extra, skills.deny).checked(race, plan)
+                    if checked.core != core or not set(core).issubset(skills.core + skills.extra):
+                        raise ReadError("核心有重复或禁用项，请在选技名单里调整")
+                    extra = checked.extra
                 if not core:
                     raise ReadError("请先填写允许购买的技能")
                 self.tabs.select(self.live_tab)
@@ -580,7 +720,7 @@ class Assistant(tk.Tk):
 
             runner = Runner(window, Vision(deepcopy(self.layout)), SCENARIO, None, race,
                             self.stop_signal.is_set, report, risk, settle=getattr(window, "settle", .48),
-                            review_skills=mode == "jita", core_skills=core,
+                            review_skills=mode == "jita", core_skills=core, extra_skills=extra,
                             transition_wait=150 if mode == "jita" else 0)
             session = Session(runner, style, profile=profile)
             check_ownership(session.checkpoint)
