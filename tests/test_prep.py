@@ -125,6 +125,15 @@ class PrepWorkflowTest(unittest.TestCase):
         with self.assertRaisesRegex(ReadError, '30 TP'):
             _quote(img, self.ocr, self.recipe)
 
+    def test_discount_requires_matching_explicit_price(self):
+        self.ocr.line.side_effect = lambda _frame, area: [Hit(
+            '90' if .45 < area[0] < .57 else '75' if area[1] > .83 else '7,330', .99, (1, 1))]
+        img = Image.new('RGB', SIZE)
+        with self.assertRaisesRegex(ReadError, '30 TP'):
+            _quote(img, self.ocr, self.recipe)
+        self.assertEqual(_quote(img, self.ocr, self.recipe, price=15),
+                         {'tp_before': 90, 'tp_after': 75, 'rental_coins': 7330})
+
     def test_quote_rechecks_unreadable_zero_without_inventing_a_balance(self):
         image = Image.new('RGB', SIZE)
         self.ocr.line.side_effect = [[Hit('30', .99, (1, 1))], [Hit('。', .9, (1, 1))],

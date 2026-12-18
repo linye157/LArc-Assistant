@@ -88,7 +88,7 @@ class PrepUI:
         return locate_icon(image, box((21, 195, 134, 885)), self.loan, threshold=.976)
 
 
-def _quote(image, ocr, recipe):
+def _quote(image, ocr, recipe, *, price=30):
     def number(x1, y1, x2, y2, limit):
         area = box((x1, y1, x2, y2))
         value = sane_number(ocr.line(image, area), 0, limit)
@@ -101,12 +101,12 @@ def _quote(image, ocr, recipe):
         raise ReadError('最终确认未识别到配方角色、服装和跑法；未提交')
     tp_before = number(298, 976, 360, 1018, 999)
     tp_after = number(393, 976, 453, 1018, 999)
-    if tp_before is None or tp_after is None or tp_before - tp_after != 30:
-        raise ReadError('未可靠确认普通养成扣 30 TP；未提交')
+    if price not in (15, 30) or tp_before is None or tp_after is None or tp_before - tp_after != price:
+        raise ReadError(f'未可靠确认普通养成扣 {price} TP；未提交')
     text = ''.join(h.text for h in ocr.scan(image, box((30, 891, 620, 975))))
     if '消耗金币' in text:
         coins = number(188, 937, 302, 973, 999999)
-    elif '消耗30训练值' in text.replace(' ', ''):
+    elif f'消耗{price}训练值' in text.replace(' ', ''):
         coins = 0
     else:
         coins = None
@@ -115,7 +115,8 @@ def _quote(image, ocr, recipe):
     return {'tp_before': tp_before, 'tp_after': tp_after, 'rental_coins': coins}
 
 
-def prepare(window, ui, recipe, *, advance=False, ocr=None, wait=time.sleep, clock=time.monotonic, report=print):
+def prepare(window, ui, recipe, *, advance=False, ocr=None, wait=time.sleep, clock=time.monotonic, report=print,
+            price=30):
     """Default is a final-quote audit only. No code path presses 开始养成 (final confirmation)."""
     recipe.verify_parent_lineages()
     ocr = ocr or OCR()
@@ -166,7 +167,7 @@ def prepare(window, ui, recipe, *, advance=False, ocr=None, wait=time.sleep, clo
             frame, phase = await_phase(('trainee',), forbidden=('trainee-picker',))
         else:
             frame, phase = await_phase(NEXT[phase])
-    return _quote(frame, ocr, recipe)
+    return _quote(frame, ocr, recipe, price=price)
 
 
 def main():

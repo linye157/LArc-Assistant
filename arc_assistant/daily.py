@@ -184,6 +184,14 @@ class DailyQueue(RaceTasks):
             return race_conditions(s.hits, 320, 540), s.button("参赛", 1100, 1250)
         race, point = self.wait("赛事详情", details)
         self.tap(point)
+        self.choose_runner(race)
+        if legend:
+            self.legend_finish(target)
+        else:
+            self.sweep_finish(count)
+        return f"已完成，使用 {count} 张券"
+
+    def choose_runner(self, race):
         self.wait("选人页", lambda s: race_conditions(s.hits, 85, 145) if roster(s.hits) else None)
         winner = self.preview(*race[:2], race=race)
         self.note(f"{race[2]} 米 · 评价 {winner.rating:,} · 距离 {winner.distance} · 场地 {winner.surface}")
@@ -197,11 +205,6 @@ class DailyQueue(RaceTasks):
                 return None
             return s.button("确定", 1010, 1130)
         self.press("复核并确认人选", confirm)
-        if legend:
-            self.legend_finish(target)
-        else:
-            self.sweep_finish(count)
-        return f"已完成，使用 {count} 张券"
 
     def sweep_finish(self, count):
         def quote(s):
@@ -230,7 +233,7 @@ class DailyQueue(RaceTasks):
         self.tap(self.last.button("返回", 1020, 1150, 30, 135, .82))
         self.wait("日常安排", lambda s: "已返回" if s.schedule() or s.menu() else None)
 
-    def item_quote(self, arena):
+    def item_quote(self, arena, *, limited=None):
         def quote(s):
             if not (s.has("选择道具", "请选择道具", "取消") and s.safe_cost() and s.empty_items()):
                 return None
@@ -241,16 +244,19 @@ class DailyQueue(RaceTasks):
                         or int(before[0].text[-3]) != int(after[0].text[0]) + 1
                         or not s.matches("竞技值消[耗托]1", 910, 955)):
                     return None
+            elif limited is not None:
+                if not (s.has("持有", "消耗1") and s.matches(f"{limited}/3{limited-1}/3", 800, 870)):
+                    return None
             elif not (s.has("持有", "消耗1") and s.matches("1/10/1", 800, 870)):
                 return None
             return s.button("参赛", 865, 925, 410, 620)
         self.press("扣 1 竞技值" if arena else "使用 1 张传奇券", quote)
 
-    def legend_finish(self, target):
+    def legend_finish(self, target, *, limited=None):
         self.press("核对参赛名单", lambda s: s.button("继续", 1120, 1230)
                    if s.matches(re.escape(target) + ".*", 20, 130)
                    and len(s.matches("人气第.*")) >= 2 and s.has("返回") else None, 24)
-        self.item_quote(False)
+        self.item_quote(False, limited=limited)
         self.press("查看传奇赛结果", lambda s: s.button("查看结果", 1120, 1230)
                    if s.has("前往赛事", "更改战术") else None, 24)
         def result(s):
@@ -262,11 +268,48 @@ class DailyQueue(RaceTasks):
             self.tap((360, 1052))
         self.press("关闭排名", lambda s: s.button("继续", 1120, 1230) if s.has("排名表") else None)
         self.press("领取传奇奖励", lambda s: s.button("继续", 1120, 1230) if s.has("获得奖励") else None)
+        if limited is not None:
+            def after(s):
+                if s.has("限时特卖开售", "取消", "前往限时特卖"):
+                    return "特卖"
+                if s.find("传奇赛事", 0, 80) and s.tickets() == limited-1:
+                    return "已扣券"
+            if self.wait("限时传奇赛剩余券", after, 24) == "特卖":
+                self.tap(self.last.button("取消"))
+                def dismissed(s):
+                    if after(s) == "已扣券":
+                        return "已扣券"
+                    if s.has("获得奖励", "继续") and not s.has("前往限时特卖"):
+                        return "奖励"
+                if self.wait("关闭特卖", dismissed) == "奖励":
+                    self.tap(self.last.button("继续", 1120, 1230))
+                    self.wait("限时券扣除", lambda s: "已扣券" if after(s) == "已扣券" else None, 24)
+            return
         self.wait("传奇次数清零", lambda s: "已完成" if
                   (s.schedule() and s.matches("0/1", 815, 875, 545, 660))
                   or (s.find("日常传奇赛事", 0, 80) and s.tickets() == 0) else None, 24)
         if not self.last.schedule():
             self.tap(self.last.button("返回", 1020, 1150))
+
+    def limited_legend(self, target):
+        """Run only from a verified limited event, spending existing tickets in order."""
+        def remaining(s):
+            if s.find("传奇赛事", 0, 80) and s.matches("[0-3]/3", 0, 65, 590):
+                return s.tickets()
+        count = self.wait("限时传奇赛次数", remaining)
+        for n in range(count, 0, -1):
+            self.note(f"{target} · 剩余 {n} 张传奇券")
+            def card(s):
+                if remaining(s) == n:
+                    return race_conditions(s.hits, 610, 990), s.button(target, 620, 1000, 25, 250)
+            race, point = self.wait("传奇赛项目", card)
+            self.tap(point)
+            self.press("进入限时传奇赛选人", lambda s: s.button("参赛", 1100, 1250)
+                       if s.has("赛事详情", target, "取消") and s.safe_cost()
+                       and race_conditions(s.hits, 320, 540) == race else None)
+            self.choose_runner(race)
+            self.legend_finish(target, limited=n)
+        self.note("已核实限时传奇券用完")
 
     def arena(self):
         self.menu()

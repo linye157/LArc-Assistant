@@ -78,6 +78,16 @@ def event_step(hits, task):
         raise ReadError("赛事活动入口位置异常")
     unique(hits, "返回")
     tiles = [h for h in targets if y + 65 < h.point[1] < 1090]
+    # The league graphic can repeat its own caption. The round and countdown are
+    # between the logo and caption on the same card, never on adjacent rows.
+    if task == "限时打大赛" and len(tiles) == 2:
+        logo, caption = sorted(tiles, key=lambda h: h.point[1])
+        x1, y1 = logo.point
+        x2, y2 = caption.point
+        if (abs(x1-x2) < 24 and 105 <= y2-y1 <= 145 and logo.text == caption.text
+                and any(abs(h.point[0]-x2) < 50 and y1 < h.point[1] < y2
+                        and h.confidence >= .9 and re.fullmatch(r"第\d+轮进行中", h.text) for h in hits)):
+            tiles = [caption]
     if len(tiles) != 1:
         return "未找到唯一目标活动，跳过", None
     tx, ty = tiles[0].point

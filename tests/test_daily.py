@@ -110,6 +110,26 @@ class DailyTest(unittest.TestCase):
             q.sweep_finish(6)
         self.assertEqual(self.device.clicks, [(510, 819)])
 
+    def test_limited_legend_ticket_cost_must_match_counter(self):
+        quote = ITEMS + [hit("持有"), hit("3/32/3", 410, 848), hit("消耗1", 511, 930)]
+        q = self.queue([quote])
+        with self.assertRaises(ReadError):
+            q.item_quote(False, limited=2)
+        self.assertFalse(self.device.clicks)
+        q.item_quote(False, limited=3)
+        self.assertEqual(self.device.clicks, [(510, 898)])
+
+    def test_league_logo_and_caption_require_round_between_them(self):
+        tiles = [hit("赛事活动", 408, 627), hit("返回", 132, 1111),
+                 hit("群英联赛", 511, 718), hit("群英联赛", 508, 845)]
+        q = self.queue([MENU, tiles, MENU])
+        q.run(["限时打大赛"])
+        self.assertNotIn((508, 845), self.device.clicks)
+        tiles.append(hit("第1轮进行中", 507, 774))
+        q = self.queue([MENU, tiles, [hit("群英联赛", 80, 29), BACK], tiles, MENU])
+        q.run(["限时打大赛"])
+        self.assertEqual(self.device.clicks, [(499, 922), (508, 845), BACK.point, (132, 1111)])
+
     def test_stuck_activity_does_not_open_again_or_run_next_task(self):
         q = self.queue([MENU, [hit("赛事活动", 410, 740), hit("返回", 120, 1110), hit("传奇赛事", 202, 993)]])
         with self.assertRaisesRegex(ReadError, "目标详情"):
