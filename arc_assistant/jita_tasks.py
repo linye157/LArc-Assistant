@@ -107,10 +107,10 @@ class Candidate:
 
 
 def best_candidate(candidates):
-    options = [c for c in candidates if c.distance in ("S", "A") and c.surface in ("S", "A")]
-    if not options:
-        raise ReadError("本屏未核实距离和场地均为 A 或 S 的人选，未确认出赛")
-    return max(options, key=lambda c: (c.distance == "S", c.surface == "S", c.rating))
+    for candidate in candidates:
+        if candidate.distance in ("A", "S"):
+            return candidate
+    raise ReadError("本屏未核实距离 A 或 S 的人选，未确认出赛")
 
 
 def roster(hits):
@@ -281,16 +281,16 @@ class RaceTasks:
             return Candidate(point, scores[point], grade(hits, "距离适应性", DISTANCES[distance]),
                              grade(hits, "场地适应性", SURFACES[surface]))
 
-        candidates = []
-        for point in scores:
-            self.tap(point)
-            candidates.append(current_candidate(point))
-        winner = best_candidate(candidates)
-        if candidates[-1] != winner:
-            self.tap(winner.point)
-        if current_candidate(winner.point) != winner:
+        def previews():
+            for point in scores:
+                self.tap(point)
+                yield current_candidate(point)
+
+        winner = best_candidate(previews())
+        verified = current_candidate(winner.point)
+        if verified.distance != winner.distance:
             raise ReadError("复核人选时适应性变化，未确认出赛")
-        return winner
+        return verified
 
     def select(self, distance, surface):
         winner = self.preview(distance, surface)

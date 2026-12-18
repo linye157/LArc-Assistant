@@ -15,7 +15,7 @@ from PIL import Image, ImageTk
 from .android import AndroidWindow, devices, resolve_adb
 from .calibrate import Calibrator
 from .career import Career, career_plan, preview_plan
-from . import jita
+from . import jita, jita_native
 from .jita_run import check_ownership, handoff_path, supervise
 from .jita_tasks import EVENTS, RaceTasks
 from .daily import DailyQueue, TASKS, LEGEND, SWEEP
@@ -259,15 +259,14 @@ class Assistant(tk.Tk):
                    command=lambda: self.guard(launch)).grid(row=len(TASKS), column=0, sticky="w", pady=(10, 0))
         ttk.Label(daily, text="自动保存勾选项。找不到合格人选或无法确认扣费时暂停。").grid(
             row=len(TASKS), column=1, columnspan=2, sticky="w", padx=20, pady=(10, 0))
-        career = ttk.LabelFrame(parent, text="凯旋门单局  ·  从已开局的育成主界面开始", padding=12)
+        career = ttk.LabelFrame(parent, text="姬塔连跑  ·  凯旋门普通模式", padding=12)
         career.pack(fill="x")
-        ttk.Label(career, text="先选备赛方案并保存选技名单。程序自动训练、购技和结算。").pack(anchor="w")
+        ttk.Label(career, text="游戏内预选双亲和卡组，姬塔保存出战马与借卡。按方案配置后由姬塔训练、购技和结算。").pack(anchor="w")
         row = ttk.Frame(career)
         row.pack(fill="x", pady=(8, 0))
         ttk.Button(row, text="选择方案与技能", command=lambda: self.tabs.select(planning)).pack(side="left")
-        ttk.Button(row, text="按名单自动养成", style="Accent.TButton",
-                   command=lambda: self.start("local")).pack(side="left", padx=8)
-        ttk.Button(row, text="续跑原局", command=lambda: self.start("resume")).pack(side="left")
+        ttk.Button(row, text="配置并启动姬塔", style="Accent.TButton",
+                   command=lambda: self.guard(self.jita_panel)).pack(side="left", padx=8)
         self.local_goal = tk.StringVar()
         ttk.Label(row, textvariable=self.local_goal, foreground=MUTED).pack(side="left", padx=12)
 
@@ -556,8 +555,9 @@ class Assistant(tk.Tk):
             rows = jita.read_presets(window)
             device = window.serial
         dialog = tk.Toplevel(self)
-        dialog.title("姬塔 · 只读日志与存档副本")
+        dialog.title("姬塔 · 方案配置与连跑")
         dialog.transient(self)
+        dialog.grab_set()
         body = ttk.Frame(dialog, padding=16)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text=f"{device}　{race.name}　{race.description}　{STYLE[style]}").pack(anchor="w")
@@ -583,6 +583,8 @@ class Assistant(tk.Tk):
         detail.pack(fill="both", expand=True, pady=10)
 
         def preview():
+            native.configure(state="disabled")
+            start.configure(state="disabled")
             save.configure(state="disabled")
             detail.configure(state="normal")
             detail.delete("1.0", "end")
@@ -605,9 +607,60 @@ class Assistant(tk.Tk):
                 messagebox.showinfo("仅写入电脑，未修改模拟器", str(path), parent=dialog)
 
             save.configure(state="normal", command=lambda: self.guard(export))
+            if not window or not profile or not skills:
+                return
 
-        save = ttk.Button(body, text="导出本地副本", state="disabled")
-        save.pack(anchor="e")
+            def batch(launch):
+                if self.busy:
+                    raise ReadError("请先停止当前操作")
+                check_ownership(DEFAULT_CHECKPOINT)
+                if not threshold.get().isdecimal():
+                    raise ReadError("请输入 100–9999 之间的整数")
+                count = int(repeats.get())
+                row, _ = jita_native.native_preset(rows, slot.current(), profile, plan, skills,
+                                                    threshold=int(threshold.get()))
+                label = row["info"]
+                if not launch:
+                    if jita_native.install(window, rows, row):
+                        rows.append(row)
+                    status.set(f"已核实存档 {label}。关闭并重新打开姬塔设置，停在常规页顶部，再点启动。")
+                    return
+                if not messagebox.askokcancel("启动姬塔",
+                        f"{device} · {profile.costume} {profile.character} · {STYLE[style]} · {count} 次\n"
+                        "请核对当前局或游戏预选的亲本与卡组，以及基础存档的出战马和借卡。\n"
+                        "自然回体到 30，不用闹钟和双倍。启动后请在模拟器中停止姬塔。", parent=dialog):
+                    return
+                dialog.destroy()
+                self.tabs.select(self.live_tab)
+                self.stop_signal.clear()
+                def work():
+                    controller = jita_native.NativeBatch(window, self.stop_signal.is_set)
+                    controller.start(row, profile, count)
+                    self.messages.put(("log", f"已启动姬塔 {count} 次。请在模拟器中停止姬塔。"))
+                    self.messages.put(("daily", "姬塔连跑中 · F8 只停监控，请在模拟器中停止姬塔"))
+                    controller.observe(lambda text: self.messages.put(("log", text)))
+                self._worker(work, "正在载入姬塔配置并核对次数…")
+
+            native.configure(state="normal", command=lambda: self.guard(lambda: batch(False)))
+            start.configure(state="normal", command=lambda: self.guard(lambda: batch(True)))
+
+        ttk.Label(body, text="连跑需已保存选技名单。选择与方案相符的凯旋门基础存档，打开停止中的姬塔面板。").pack(anchor="w")
+        actions = ttk.Frame(body)
+        actions.pack(fill="x", pady=6)
+        save = ttk.Button(actions, text="导出本地副本", state="disabled")
+        save.pack(side="left")
+        ttk.Label(actions, text="购技门槛").pack(side="left", padx=6)
+        threshold = ttk.Entry(actions, width=5)
+        threshold.insert(0, "1300")
+        threshold.pack(side="left")
+        native = ttk.Button(actions, text="追加姬塔存档", state="disabled")
+        native.pack(side="left", padx=8)
+        repeats = ttk.Combobox(actions, values=tuple(range(1, 10)), width=3, state="readonly")
+        repeats.current(0)
+        repeats.pack(side="left")
+        ttk.Label(actions, text="次").pack(side="left")
+        start = ttk.Button(actions, text="载入并启动姬塔", state="disabled")
+        start.pack(side="left", padx=8)
         slot.bind("<<ComboboxSelected>>", lambda _: self.guard(preview))
 
     def _connection_changed(self, _=None):
@@ -772,13 +825,6 @@ class Assistant(tk.Tk):
                 raise ReadError("赛事或跑法已调整；请选择匹配方案，或切换到普通赛事设置")
             window = self.window()
             core = extra = ()
-            if mode == "local":
-                if not profile or not jita.list_path(profile).exists() or not isinstance(window, AndroidWindow):
-                    raise ReadError("请先选择 ADB 设备和备赛方案，并保存选技名单")
-                plan = preview_plan(race, style, profile)
-                checked = jita.profile_list(profile, plan).checked(race, plan)
-                core, extra = checked.core, checked.extra
-                self.tabs.select(self.live_tab)
             if mode == "resume":
                 self.tabs.select(self.live_tab)
             if mode == "jita":
@@ -822,7 +868,7 @@ class Assistant(tk.Tk):
             runner = Runner(window, Vision(deepcopy(self.layout)), SCENARIO, None, race,
                             self.stop_signal.is_set, report, risk, settle=getattr(window, "settle", .48),
                             review_skills=mode == "jita", core_skills=core, extra_skills=extra,
-                            transition_wait=150 if mode in {"jita", "local", "resume"} else 0)
+                            transition_wait=150 if mode in {"jita", "resume"} else 0)
             session = Session(runner, style, profile=profile)
             check_ownership(session.checkpoint)
             if mode == "resume" and not session.checkpoint.is_file():
@@ -840,8 +886,8 @@ class Assistant(tk.Tk):
                     elif mode == "preview":
                         runner.preview()
                     elif mode != "inspect":
-                        runner.run(continuous=mode in {"auto", "resume", "local"})
-                        if mode in {"auto", "resume", "local"}:
+                        runner.run(continuous=mode in {"auto", "resume"})
+                        if mode in {"auto", "resume"}:
                             status = "completed"
                 finally:
                     if handoff_path(session.checkpoint).exists():

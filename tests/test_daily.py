@@ -76,7 +76,7 @@ class DailyTest(unittest.TestCase):
                  [title, ticket, hit(target, 144, 686), hit(COURSE, 500, 650)],
                  [hit("赛事详情"), hit("传奇赛事"), hit(target), hit("取消"), hit(COURSE, 240, 412),
                   hit("参赛！", 512, 1184)],
-                 (88, "F"), (88, "F"), (224, "S"), (360, "A"), (224, "S"),
+                 (88, "F"), (88, "F"), (224, "S"),
                  [hit(target+"困难", 380, 90), hit("人气第1"), hit("人气第3"), BACK, hit("继续", 360, 1176)],
                  QUOTE, [hit("查看结果", 254, 1176), hit("前往赛事"), hit("更改战术")],
                  [hit("排名表"), hit("继续", 517, 1180)], [hit("获得奖励"), hit("继续", 360, 1180)],
@@ -85,8 +85,8 @@ class DailyTest(unittest.TestCase):
         q.run([SWEEP, LEGEND], target=target)
         self.assertIn("跳过", str(q.history))
         confirm = self.device.clicks.index((360, 1080))
-        self.assertEqual(self.device.clicks[confirm-4:confirm+1],
-                         [(88, 730), (224, 730), (360, 730), (224, 730), (360, 1080)])
+        self.assertEqual(self.device.clicks[confirm-2:confirm+1],
+                         [(88, 730), (224, 730), (360, 1080)])
         self.assertEqual(self.device.clicks.count((510, 898)), 1)
         self.assertEqual(read_json(q.output/"progress.json")["state"], "结束")
 

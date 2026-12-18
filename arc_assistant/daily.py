@@ -200,8 +200,7 @@ class DailyQueue(RaceTasks):
                     or not any(abs(x-winner.point[0]) < 7 and abs(y-winner.point[1]) < 7
                                and score == winner.rating for (x, y), score in roster(s.hits).items())
                     or not selected(s.frame, winner.point)
-                    or compact_grade(s.frame, self.ocr, 260) != winner.distance
-                    or compact_grade(s.frame, self.ocr, 214) != winner.surface):
+                    or compact_grade(s.frame, self.ocr, 260) != winner.distance):
                 return None
             return s.button("确定", 1010, 1130)
         self.press("复核并确认人选", confirm)

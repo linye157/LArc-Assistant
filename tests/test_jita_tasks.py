@@ -42,17 +42,17 @@ class TaskTest(unittest.TestCase):
         self.tasks = RaceTasks(self.window, lambda: False, Mock())
 
     def test_high_rating_f_loses_to_s_and_grade_is_reread(self):
-        self.tasks.ocr.scan.side_effect = [roster("A"), roster("F"), roster("S"), roster("A"), roster("S")]
+        self.tasks.ocr.scan.side_effect = [roster("A"), roster("F"), roster("S"), roster("S")]
         self.assertIn("21,000", self.tasks.select("short", "turf"))
         self.assertEqual(self.window.click.call_args_list,
-                         [call((x, 777)) for x in (90, 224, 358, 224)])
+                         [call((x, 777)) for x in (90, 224)])
 
-    def test_reject_unknown_and_bad_surface_tie_break_by_rating(self):
-        bad = [Candidate((0, 0), 30000, d, s) for d, s in [("?", "S"), ("F", "S"), ("S", "D")]]
+    def test_first_distance_a_is_enough_regardless_of_rating_and_surface(self):
+        bad = [Candidate((0, 0), 30000, d, s) for d, s in [("?", "S"), ("F", "S")]]
         with self.assertRaises(ReadError):
             best_candidate(bad)
-        self.assertEqual(best_candidate(bad + [Candidate((0, 0), r, "A", "S")
-                                              for r in (19000, 24000)]).rating, 24000)
+        self.assertEqual(best_candidate(bad + [Candidate((0, 0), 19000, "A", "D"),
+                                               Candidate((0, 0), 24000, "S", "S")]).rating, 19000)
 
     def test_parent_screen_never_clicked(self):
         self.tasks.ocr.scan.return_value = roster("S") + [hit("选择继承优俊少女", 140, 180)]
