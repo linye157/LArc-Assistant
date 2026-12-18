@@ -70,6 +70,14 @@ def race_condition(key, raw):
     return _RACE_ALIASES[key].get(normalized(text), text)
 
 
+def distance_for(meters):
+    if meters <= 1400:
+        return "short"
+    if meters <= 1800:
+        return "mile"
+    return "middle" if meters <= 2400 else "long"
+
+
 @dataclass(frozen=True)
 class Race:
     id: str
@@ -98,11 +106,7 @@ class Race:
 
     @property
     def distance(self):
-        if self.meters <= 1400:
-            return "short"
-        if self.meters <= 1800:
-            return "mile"
-        return "middle" if self.meters <= 2400 else "long"
+        return distance_for(self.meters)
 
     @property
     def description(self):

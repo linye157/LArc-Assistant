@@ -180,6 +180,19 @@ def save_list(profile, plan, skills):
     write_json(list_path(profile), {"profile": profile.identity, **asdict(skills)})
 
 
+def suggested_list(profile, plan):
+    """Draft only. Never overwrite exclusions in an existing saved list."""
+    pool = [s for s in plan.skills if eligible(s, profile.race, profile.style)]
+    core = [s["name"] for s in pool if s.get("required") or s["name"] in profile.evolutions]
+    bases = {s.get("replaces") for s in pool if s["name"] in core}
+    core.extend(s["name"] for s in pool if s["name"] in bases and s["name"] not in core)
+    ranked = sorted(((skill_value(s, profile.race, profile.style), s["name"]) for s in pool
+                     if s["name"] not in core), reverse=True)
+    if not core and ranked:
+        core.append(ranked.pop(0)[1])
+    return SkillList(tuple(core), tuple(name for value, name in ranked if value >= 9))
+
+
 def profile_list(profile, plan):
     path = list_path(profile)
     if path.exists():

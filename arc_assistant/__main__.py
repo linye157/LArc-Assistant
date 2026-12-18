@@ -18,12 +18,13 @@ from .career import Career, career_plan, preview_plan
 from . import jita
 from .jita_run import check_ownership, handoff_path, supervise
 from .jita_tasks import EVENTS, RaceTasks
+from .daily import DailyQueue, TASKS, LEGEND, SWEEP
 from .data import (DATA, DISTANCES, SURFACES, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
                    load_races, race_matches, read_json, search_wiki, write_json)
 from .planner import Action, State, fits_skill, score_actions
 from .profiles import available_profiles, load_profile
 from .runner import Runner
-from .session import Session
+from .session import DEFAULT_CHECKPOINT, Session
 from .vision import HOME_PAGES, ReadError, Vision
 from .windows import LDWindow, activate_dpi_awareness, windows
 
@@ -76,6 +77,10 @@ class Assistant(tk.Tk):
         self._build()
         self._set_races(self.races)
         self._update_goal()
+        key = self.settings.get("profile")
+        if key in self.profile_paths:
+            self.profile_choice.set(key)
+            self.choose_profile()
         self.after(80, self.pump)
 
     def _build(self):
@@ -101,6 +106,8 @@ class Assistant(tk.Tk):
         self.tabs.pack(fill="both", expand=True, padx=16, pady=12)
         planning, live = ttk.Frame(self.tabs, padding=14), ttk.Frame(self.tabs, padding=12)
         self.live_tab = live
+        local = ttk.Frame(self.tabs, padding=20)
+        self.tabs.add(local, text="本地自动任务")
         self.tabs.add(planning, text="成品赛事与技能")
         self.tabs.add(live, text="局内养成")
 
@@ -148,7 +155,8 @@ class Assistant(tk.Tk):
         self.adb = self.settings.get("adb")
         ttk.Button(link, text="查找设备", command=self.find_windows).pack(side="left", padx=4)
         ttk.Button(link, text="选择 adb.exe", command=self.choose_adb).pack(side="left", padx=4)
-        self.window_choices = ttk.Combobox(link, state="readonly", width=21)
+        self.device = tk.StringVar()
+        self.window_choices = ttk.Combobox(link, textvariable=self.device, state="readonly", width=21)
         self.window_choices.pack(side="left", padx=3)
         self.window_choices.set(self.settings.get("device", ""))
         ttk.Label(link, text="目标跑法").pack(side="left", padx=(8, 2))
@@ -188,6 +196,80 @@ class Assistant(tk.Tk):
                            padx=8, pady=8, wrap="word")
         self.log.pack(fill="both", expand=True, pady=(8, 0))
         self.draw_frame()
+        self.build_local(local, planning)
+
+    def build_local(self, parent, planning):
+        path = DATA / "local" / "daily.json"
+        saved = read_json(path) if path.exists() else {}
+        ttk.Label(parent, text="雷电自动任务", font=("Microsoft YaHei UI", 16, "bold")).pack(anchor="w")
+        ttk.Label(parent, text="使用本机识别画面。启动前请停止模拟器里的姬塔，运行中按 F8 停止。",
+                  foreground=MUTED).pack(anchor="w", pady=(4, 12))
+        bar = ttk.Frame(parent)
+        bar.pack(fill="x")
+        ttk.Label(bar, text="ADB 设备").pack(side="left")
+        self.local_device = ttk.Combobox(bar, textvariable=self.device, state="readonly", width=28)
+        self.local_device.pack(side="left", padx=8)
+
+        def refresh():
+            if self.connection.get() != "ADB 后台":
+                self.connection.set("ADB 后台")
+                self._connection_changed()
+            self.find_windows()
+
+        ttk.Button(bar, text="查找设备", command=refresh).pack(side="left")
+        ttk.Button(bar, text="选择 adb.exe", command=self.choose_adb).pack(side="left", padx=6)
+        daily = ttk.LabelFrame(parent, text="日常队列  ·  从游戏主页或赛事页开始，720 × 1280", padding=12)
+        daily.pack(fill="x", pady=16)
+        options = {}
+        descriptions = ("使用剩余日常券，多次参赛需已开启", "使用 1 张传奇券，按本屏赛名定位",
+                        "挑战一次，使用 1 竞技值", "检查入口与完成状态", "检查入口与完成状态", "一键领取已达成的奖励")
+        for i, (task, desc) in enumerate(zip(TASKS, descriptions)):
+            options[task] = tk.BooleanVar(value=task in saved.get("tasks", [SWEEP, LEGEND]))
+            ttk.Checkbutton(daily, text=task, variable=options[task]).grid(row=i, column=0, sticky="w", pady=4)
+            ttk.Label(daily, text=desc, foreground=MUTED).grid(row=i, column=1, sticky="w", padx=20)
+        cup = ttk.Combobox(daily, values=("木星杯", "月光奖"), state="readonly", width=16)
+        cup.set(saved.get("cup", "木星杯"))
+        cup.grid(row=0, column=2, sticky="w")
+        target = ttk.Entry(daily, width=18)
+        target.insert(0, saved.get("target", "中山大奖赛"))
+        target.grid(row=1, column=2, sticky="w")
+
+        def launch():
+            if self.busy or self.connection.get() != "ADB 后台" or not self.device.get():
+                raise ReadError("请在空闲时查找并选中 ADB 设备")
+            config = dict(tasks=[key for key, var in options.items() if var.get()],
+                          cup=cup.get(), target=target.get().strip())
+            if not config["tasks"] or (LEGEND in config["tasks"] and not config["target"]):
+                raise ReadError("请选择任务，传奇赛需填写比赛名")
+            check_ownership(DEFAULT_CHECKPOINT)
+            window = self.window(raw=True)
+            window.capture_format = "raw"
+            write_json(path, config)
+            self.settings.update(adb=self.adb, device=window.serial, connection="ADB 后台")
+            write_json(SETTINGS, self.settings)
+            self.stop_signal.clear()
+            self.tabs.select(self.live_tab)
+            def report(message):
+                self.messages.put(("log", message))
+                self.messages.put(("daily", message))
+            queue = DailyQueue(window, self.stop_signal.is_set, report)
+            self._worker(lambda: queue.run(**config), "正在核对游戏画面…")
+
+        ttk.Button(daily, text="开始所选任务", style="Accent.TButton",
+                   command=lambda: self.guard(launch)).grid(row=len(TASKS), column=0, sticky="w", pady=(10, 0))
+        ttk.Label(daily, text="自动保存勾选项。找不到合格人选或无法确认扣费时暂停。").grid(
+            row=len(TASKS), column=1, columnspan=2, sticky="w", padx=20, pady=(10, 0))
+        career = ttk.LabelFrame(parent, text="凯旋门单局  ·  从已开局的育成主界面开始", padding=12)
+        career.pack(fill="x")
+        ttk.Label(career, text="先选备赛方案并保存选技名单。程序自动训练、购技和结算。").pack(anchor="w")
+        row = ttk.Frame(career)
+        row.pack(fill="x", pady=(8, 0))
+        ttk.Button(row, text="选择方案与技能", command=lambda: self.tabs.select(planning)).pack(side="left")
+        ttk.Button(row, text="按名单自动养成", style="Accent.TButton",
+                   command=lambda: self.start("local")).pack(side="left", padx=8)
+        ttk.Button(row, text="续跑原局", command=lambda: self.start("resume")).pack(side="left")
+        self.local_goal = tk.StringVar()
+        ttk.Label(row, textvariable=self.local_goal, foreground=MUTED).pack(side="left", padx=12)
 
     @staticmethod
     def _table(parent, headings, widths, height=11):
@@ -320,6 +402,7 @@ class Assistant(tk.Tk):
         matched = self.profile and self.profile.race == race and self.profile.style == style
         plan = preview_plan(race, style, self.profile if matched else None)
         self.race_info.set(race.description + " · " + STYLE[style])
+        self.local_goal.set(f"{self.profile.character} · {race.name} · {STYLE[style]}" if matched else "尚未选择备赛方案")
         labels = ("方向", "季节", "天气", "场地状态")
         unknown = [label for (key, label) in zip(RACE_OPTIONS, labels) if not getattr(race, key)]
         compatible = [entry["name"] for entry in plan.skills if fits_skill(entry, race, style)]
@@ -393,19 +476,20 @@ class Assistant(tk.Tk):
         if not profile or self.busy:
             raise ReadError("请在空闲时选择已备赛方案")
         plan = preview_plan(self.race, self.target_style(), profile)
-        saved = jita.profile_list(profile, plan)
+        saved = (jita.profile_list(profile, plan) if jita.list_path(profile).is_file()
+                 else jita.suggested_list(profile, plan))
         available = [s["name"] for s in plan.skills if jita.eligible(s, profile.race, profile.style)]
         known = {s["name"] for s in plan.skills}
         inherited = [n for k, n in read_json(DATA / "jita-skills.json").items()
                      if k.startswith("1") and n not in known]
         dialog = tk.Toplevel(self)
-        dialog.title("姬塔 · 选技名单")
+        dialog.title("本地养成与姬塔 · 选技名单")
         dialog.transient(self)
         dialog.grab_set()
         body = ttk.Frame(dialog, padding=14)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text=f"{profile.character} · {profile.race.name} · {STYLE[profile.style]}").pack(anchor="w")
-        ttk.Label(body, text="多选后分组。核心按顺序尝试，备选用剩余点数。其余全部禁用。继承固有请核对亲本。").pack(
+        ttk.Label(body, text="首次按方案推荐。核心按顺序尝试，备选用剩余点数。其余禁用。继承固有请核对亲本。").pack(
             anchor="w", pady=6)
         tree = ttk.Treeview(body, columns=("group", "name", "note"), show="headings", height=14)
         for key, label, width in (("group", "分组", 90), ("name", "技能", 270), ("note", "说明", 260)):
@@ -438,8 +522,11 @@ class Assistant(tk.Tk):
             lists = jita.SkillList(*(tuple(n for n in tree.get_children() if tree.set(n, "group") == g)
                                      for g in ("核心", "备选", "禁用")))
             jita.save_list(profile, plan, lists)
+            self.settings["profile"] = self.profile_choice.get()
+            write_json(SETTINGS, self.settings)
             dialog.destroy()
-            self.status.set("名单已保存，当前版本的姬塔单局和存档导出将自动使用")
+            self.status.set("名单已保存，可在本地自动任务中按名单养成")
+            self.tabs.select(0)
 
         bar = ttk.Frame(body)
         bar.pack(fill="x", pady=8)
@@ -545,8 +632,11 @@ class Assistant(tk.Tk):
                 if not online:
                     raise ReadError(f"没有在线 ADB 设备：{rows}。请确认雷电已启动并启用本地 ADB 调试。")
                 self.window_choices.configure(values=online)
+                self.local_device.configure(values=online)
                 candidates = [i for i, serial in enumerate(online) if serial.startswith("emulator-")]
-                if len(candidates) == 1:
+                if self.device.get() not in online:
+                    self.device.set("")
+                if not self.device.get() and len(candidates) == 1:
                     self.window_choices.current(candidates[0])
             else:
                 rows = windows("雷电")
@@ -682,6 +772,15 @@ class Assistant(tk.Tk):
                 raise ReadError("赛事或跑法已调整；请选择匹配方案，或切换到普通赛事设置")
             window = self.window()
             core = extra = ()
+            if mode == "local":
+                if not profile or not jita.list_path(profile).exists() or not isinstance(window, AndroidWindow):
+                    raise ReadError("请先选择 ADB 设备和备赛方案，并保存选技名单")
+                plan = preview_plan(race, style, profile)
+                checked = jita.profile_list(profile, plan).checked(race, plan)
+                core, extra = checked.core, checked.extra
+                self.tabs.select(self.live_tab)
+            if mode == "resume":
+                self.tabs.select(self.live_tab)
             if mode == "jita":
                 if not profile or not isinstance(window, AndroidWindow):
                     raise ReadError("姬塔单局需要选择已备赛方案和 ADB 实例")
@@ -710,8 +809,10 @@ class Assistant(tk.Tk):
                 self.tabs.select(self.live_tab)
             if not 0 <= risk <= 50:
                 raise ReadError("失败率上限需在 0–50%")
-            write_json(SETTINGS, {"race": asdict(race), "style": style, "risk": risk, "adb": self.adb,
-                                  "device": getattr(window, "serial", ""), "connection": self.connection.get()})
+            self.settings.update(race=asdict(race), style=style, risk=risk, adb=self.adb,
+                                 profile=self.profile_choice.get() if profile else None,
+                                 device=getattr(window, "serial", ""), connection=self.connection.get())
+            write_json(SETTINGS, self.settings)
             self.stop_signal.clear()
 
             def report(tag, value):
@@ -721,9 +822,11 @@ class Assistant(tk.Tk):
             runner = Runner(window, Vision(deepcopy(self.layout)), SCENARIO, None, race,
                             self.stop_signal.is_set, report, risk, settle=getattr(window, "settle", .48),
                             review_skills=mode == "jita", core_skills=core, extra_skills=extra,
-                            transition_wait=150 if mode == "jita" else 0)
+                            transition_wait=150 if mode in {"jita", "local", "resume"} else 0)
             session = Session(runner, style, profile=profile)
             check_ownership(session.checkpoint)
+            if mode == "resume" and not session.checkpoint.is_file():
+                raise ReadError("没有可续跑的本局断点")
             window.bring_to_front()
 
             def perform():
@@ -737,8 +840,8 @@ class Assistant(tk.Tk):
                     elif mode == "preview":
                         runner.preview()
                     elif mode != "inspect":
-                        runner.run(continuous=mode in {"auto", "resume"})
-                        if mode in {"auto", "resume"}:
+                        runner.run(continuous=mode in {"auto", "resume", "local"})
+                        if mode in {"auto", "resume", "local"}:
                             status = "completed"
                 finally:
                     if handoff_path(session.checkpoint).exists():
@@ -805,6 +908,8 @@ class Assistant(tk.Tk):
                         messagebox.showinfo("赛事搜索", "没有解析到匹配赛道。可使用「自定义赛事」。", parent=self)
                 elif tag == "log":
                     self._log(value)
+                elif tag == "daily":
+                    self.status.set(value)
                 elif tag == "error":
                     self.busy = False
                     self._log(value)

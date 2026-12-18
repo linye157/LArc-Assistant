@@ -145,6 +145,15 @@ class SkillListTest(unittest.TestCase):
         self.assertEqual(jita.priorities(rows[-1])["201901"], "1")
         self.assertEqual(jita.priorities(rows[-1])["201902"], "-1")
 
+    def test_draft_filters_race_and_trigger_and_preserves_upgrade_order(self):
+        self.plan.skills[0].update(required=True, replaces="正面较量")
+        self.plan.skills[1].update(kind="mid_speed")
+        self.plan.skills.extend([{"name": "正面较量", "style": "pace"},
+                                 {"name": "未知触发", "required": True, "requires_start_count": 3}])
+        profile = SimpleNamespace(race=self.race, style="pace", evolutions={})
+        draft = jita.suggested_list(profile, self.plan).checked(self.race, self.plan)
+        self.assertEqual(draft, jita.SkillList(("短兵相接", "正面较量"), ("短距离直线○",)))
+
     def test_ld_truncated_read_must_match_digest(self):
         raw = json.dumps(self.rows).encode()
         digest = hashlib.sha256(raw).hexdigest().encode()

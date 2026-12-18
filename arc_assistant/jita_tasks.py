@@ -1,11 +1,11 @@
-"""Bounded UI actions for races outside a career. Never submit an entry."""
+"""Shared race recognition and preview controls. Submissions live in daily.py."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
 import time
 
-from .data import DISTANCES, SURFACES, normalized
+from .data import DISTANCES, SURFACES, distance_for, normalized
 from .jita_ui import has_banner, require
 from .vision import OCR, ReadError
 
@@ -132,6 +132,41 @@ def grade(hits, row, label):
     return letters[0] if len(letters) == 1 else "?"
 
 
+def race_conditions(hits, top, bottom):
+    """Read the race header, never infer the race from a selected runner's grades."""
+    found = set()
+    for h in hits:
+        if top <= h.point[1] <= bottom and h.confidence >= .88:
+            for surface, meters in re.findall(r"(草地|泥地)(\d{3,4})米", normalized(h.text)):
+                if 800 <= int(meters) <= 4500:
+                    found.add((distance_for(int(meters)), "turf" if surface == "草地" else "dirt", int(meters)))
+    if len(found) != 1:
+        raise ReadError("未读清唯一的场地和距离")
+    return found.pop()
+
+
+def selected(frame, point):
+    # Four green brackets wrap the selected portrait. The medal and face are inside.
+    import numpy as np
+    x, y = point
+    rgb = np.asarray(frame.crop((x-67, y-68, x+67, y+64)), dtype=float)
+    r, g, b = rgb.transpose(2, 0, 1)
+    mask = (g > 145) & (g > r*1.16) & (g > b*1.4)
+    return sum(area.sum() > 60 for area in
+               (mask[:40, :40], mask[:40, -40:], mask[-40:, :40], mask[-40:, -40:])) >= 3
+
+
+def compact_grade(frame, ocr, y):
+    # This table displays only the two relevant grades. Full-screen OCR drops single letters.
+    values = []
+    for a in (11, 13, 15):
+        box = ((558-a)/720, (y-a)/1280, (558+a)/720, (y+a)/1280)
+        for h in ocr.line(frame, box):
+            if h.confidence >= .82 and re.fullmatch("[SABCDEFG]", h.text.upper()):
+                values.append(h.text.upper())
+    return values[0] if len(values) >= 2 and len(set(values)) == 1 else "?"
+
+
 class RaceTasks:
     def __init__(self, window, cancelled, ocr=None):
         self.window = window
@@ -145,7 +180,10 @@ class RaceTasks:
     def read(self):
         self.check()
         frame = self.window.capture()
-        if frame.size != (720, 1280) or has_banner(frame.resize((360, 640))):
+        small = frame.resize((360, 640))
+        # Race banners can also contain red and white. Jita's white strip starts at y=0.
+        if frame.size != (720, 1280) or (has_banner(small) and
+                sum(min(small.getpixel((x, 1))) > 215 for x in range(78, 170)) > 55):
             raise ReadError("需要 720×1280 竖屏并停止姬塔运行")
         return frame, self.ocr.scan(frame)
 
@@ -191,12 +229,26 @@ class RaceTasks:
             time.sleep(.35)
         raise ReadError("赛事入口未切换或页面不稳定，已停止，未重复点击")
 
-    def select(self, distance, surface):
-        distance, surface = DISTANCES[distance], SURFACES[surface]
-        scores = roster(self.read()[1])
+    def preview(self, distance, surface, *, race=None):
+        _, hits = self.read()
+        scores = roster(hits)
+        compact = unique(hits, "跑法适应性")[1] < 370
+        if compact:
+            actual = race_conditions(hits, 85, 145)
+            if actual[:2] != (distance, surface) or (race and actual != race):
+                raise ReadError("选人页与目标赛道不符")
+            race = actual
+        elif race:
+            raise ReadError("自动参赛仅支持包含赛道和适应性简表的选人页")
 
         def current_candidate(point):
-            _, hits = self.read()
+            for _ in range(5):
+                frame, hits = self.read()
+                if not compact or selected(frame, point):
+                    break
+                time.sleep(.25)
+            else:
+                raise ReadError("未核实头像选中框，未重复点击")
             current = roster(hits)
             if len(current) != len(scores) or any(
                 not any(abs(x-u) < 7 and abs(y-v) < 7 and rating == score
@@ -204,8 +256,20 @@ class RaceTasks:
                 for (x, y), rating in scores.items()
             ):
                 raise ReadError("预览时名单已变化，未确认出赛")
-            return Candidate(point, scores[point], grade(hits, "距离适应性", distance),
-                             grade(hits, "场地适应性", surface))
+            if compact:
+                if (race_conditions(hits, 85, 145) != race
+                        or not matches_text(hits, ("适应性",))
+                        or not any(abs(h.point[1]-214) < 10 for h in matches_text(hits, (SURFACES[surface],)))
+                        or any(selected(frame, p) for p in scores if p != point)):
+                    raise ReadError("选人页赛道或选中框变化")
+                label = self.ocr.line(frame, (459/720, 242/1280, 546/720, 277/1280))
+                if not (matches_text(label, (DISTANCES[distance],)) or
+                        any(abs(h.point[1]-260) < 10 for h in matches_text(hits, (DISTANCES[distance],)))):
+                    return Candidate(point, scores[point], "?", "?")
+                return Candidate(point, scores[point], compact_grade(frame, self.ocr, 260),
+                                 compact_grade(frame, self.ocr, 214))
+            return Candidate(point, scores[point], grade(hits, "距离适应性", DISTANCES[distance]),
+                             grade(hits, "场地适应性", SURFACES[surface]))
 
         candidates = []
         for point in scores:
@@ -216,5 +280,9 @@ class RaceTasks:
             self.tap(winner.point)
         if current_candidate(winner.point) != winner:
             raise ReadError("复核人选时适应性变化，未确认出赛")
-        return (f"本屏推荐 {winner.rating:,} · {distance} {winner.distance} · {surface} {winner.surface}。"
+        return winner
+
+    def select(self, distance, surface):
+        winner = self.preview(distance, surface)
+        return (f"本屏推荐 {winner.rating:,} · {DISTANCES[distance]} {winner.distance} · {SURFACES[surface]} {winner.surface}。"
                 "请核对当前头像及适应性，未点击确定")
