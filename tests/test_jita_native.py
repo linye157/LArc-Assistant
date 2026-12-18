@@ -10,7 +10,7 @@ from PIL import Image
 from arc_assistant import jita
 from arc_assistant.data import Race, STATS
 from arc_assistant.jita_native import install, native_preset, NativeBatch
-from arc_assistant.vision import ReadError
+from arc_assistant.vision import Hit, ReadError
 from test_jita_run import panel
 
 
@@ -56,6 +56,18 @@ class NativeTest(unittest.TestCase):
                 install(self.window, self.rows, self.row, directory=directory)
             self.assertEqual((directory / "before.local.json").read_bytes(), raw)
             self.assertFalse(any("mv" in c.args for c in self.window._call.call_args_list))
+
+    def test_count_menu_scroll_and_pause_variants(self):
+        ocr = Mock()
+        controller = NativeBatch(self.window, lambda: False, ocr=ocr)
+        for y in (176, 226):
+            ocr.scan.return_value = [Hit("育成1次 (停在加技能前)", .99, (162, y-100)),
+                                     Hit("育成1次 (停在选因子前)", .99, (162, y-50)),
+                                     Hit("育成1次", .99, (82, y)), Hit("育成2次", .99, (81, y+50))]
+            self.assertEqual(controller.count_option(None, 1), (82, y))
+            del ocr.scan.return_value[2]
+            with self.assertRaises(ReadError):
+                controller.count_option(None, 1)
 
     def test_no_play_after_stop_or_missing_preset(self):
         controller = NativeBatch(self.window, lambda: True, sleep=lambda _: None)

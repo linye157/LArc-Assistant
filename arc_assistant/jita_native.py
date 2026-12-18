@@ -171,6 +171,25 @@ class NativeBatch:
         self.label(frame, "自然回体，有30体力就育成", 557, 606)
         self.label(frame, "育成次数", 611, 643)
 
+    def count_option(self, menu, count):
+        # The menu scrolls to the previous selection. Anchor on consecutive
+        # ordinary entries, excluding the two "育成1次 (停在...)" variants.
+        entries = {}
+        for hit in self.ocr.scan(menu):
+            x, y = hit.point
+            match = re.fullmatch(r"育成([1-9]|10)次", normalized(hit.text))
+            if match and hit.confidence >= .9 and 35 <= x <= 125 and 15 <= y < 650:
+                number = int(match[1])
+                if number in entries:
+                    raise ReadError("姬塔次数菜单有重复项")
+                entries[number] = hit.point
+        if count in entries:
+            x, y = entries[count]
+            if any(abs(px-x) <= 20 and abs(py-y-50*(n-count)) <= 5
+                   for n, (px, py) in entries.items() if abs(n-count) == 1):
+                return x, y
+        raise ReadError(f"未核实普通育成 {count} 次的菜单项")
+
     def start(self, row, profile, count):
         if type(count) is not int or not 1 <= count <= 9 or self.submitted:
             raise ReadError("请选择 1–9 次，已启动的任务不会重复提交")
@@ -183,8 +202,7 @@ class NativeBatch:
         label = f"育成{count}次"
         self.tap((347, 673))
         menu = self.capture("play")
-        self.label(menu, "输入指定次数", 50, 100)
-        self.tap(self.label(menu, label, 201, 649))
+        self.tap(self.count_option(menu, count))
         frame = self.capture("title", "play")
         self.verify_general(frame, profile)
         self.label(frame, label, 650, 697)
