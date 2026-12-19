@@ -19,6 +19,7 @@ from . import jita, jita_native
 from .jita_run import check_ownership, handoff_path, supervise
 from .jita_tasks import EVENTS, RaceTasks
 from .daily import DailyQueue, TASKS, LEGEND, SWEEP
+from .legend import PREFERRED, UNLOCK
 from .data import (DATA, DISTANCES, SURFACES, RACE_OPTIONS, STATS, STAT_LABELS, STYLE, Race,
                    load_races, race_matches, read_json, search_wiki, write_json)
 from .planner import Action, State, fits_skill, score_actions
@@ -221,7 +222,7 @@ class Assistant(tk.Tk):
         daily = ttk.LabelFrame(parent, text="日常队列  ·  从游戏主页或赛事页开始，720 × 1280", padding=12)
         daily.pack(fill="x", pady=16)
         options = {}
-        descriptions = ("使用剩余日常券，多次参赛需已开启", "使用 1 张传奇券，按本屏赛名定位",
+        descriptions = ("使用剩余日常券，多次参赛需已开启", "优先收集解锁碎片，也可填赛名",
                         "挑战一次，使用 1 竞技值", "检查入口与完成状态", "检查入口与完成状态", "一键领取已达成的奖励")
         for i, (task, desc) in enumerate(zip(TASKS, descriptions)):
             options[task] = tk.BooleanVar(value=task in saved.get("tasks", [SWEEP, LEGEND]))
@@ -230,8 +231,8 @@ class Assistant(tk.Tk):
         cup = ttk.Combobox(daily, values=("木星杯", "月光奖"), state="readonly", width=16)
         cup.set(saved.get("cup", "木星杯"))
         cup.grid(row=0, column=2, sticky="w")
-        target = ttk.Entry(daily, width=18)
-        target.insert(0, saved.get("target", "中山大奖赛"))
+        target = ttk.Combobox(daily, values=(UNLOCK, PREFERRED), width=16)
+        target.set(saved.get("target", UNLOCK))
         target.grid(row=1, column=2, sticky="w")
 
         def launch():
@@ -240,7 +241,7 @@ class Assistant(tk.Tk):
             config = dict(tasks=[key for key, var in options.items() if var.get()],
                           cup=cup.get(), target=target.get().strip())
             if not config["tasks"] or (LEGEND in config["tasks"] and not config["target"]):
-                raise ReadError("请选择任务，传奇赛需填写比赛名")
+                raise ReadError("请选择任务及传奇赛目标")
             check_ownership(DEFAULT_CHECKPOINT)
             window = self.window(raw=True)
             window.capture_format = "raw"

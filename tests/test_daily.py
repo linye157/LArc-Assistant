@@ -110,6 +110,37 @@ class DailyTest(unittest.TestCase):
             q.sweep_finish(6)
         self.assertEqual(self.device.clicks, [(510, 819)])
 
+    def test_return_from_difficulty_after_sweep(self):
+        empty = [hit(SWEEP, 85, 28), hit("0/6", 650, 24), BACK]
+        q = self.queue([[hit("一键参赛"), hit("取消"), hit("持有"), hit("6/6", 360, 650),
+                         hit("6/60/6", 449, 718), hit("消耗6", 516, 852), hit("参赛", 510, 819)],
+                        [hit("参赛结果"), hit("关闭", 360, 1180)],
+                        empty + [hit("普通"), hit("困难")],
+                        empty + [hit("木星杯"), hit("月光奖")], SCHEDULE])
+        q.sweep_finish(6)
+        self.assertEqual(self.device.clicks[-2:], [BACK.point, BACK.point])
+
+    def test_first_legend_uses_race_instead_of_locked_shortcut_and_claims_trophy(self):
+        target = "短途者锦标赛"
+        header = hit(target+"困难", 380, 90)
+        q = self.queue([[header, hit("人气第1"), hit("人气第3"), BACK, hit("继续", 360, 1176)],
+                        QUOTE, [hit("查看结果", 254, 1176), hit("前往赛事", 466, 1176), hit("更改战术")],
+                        [header, hit("参赛", 360, 1172)],
+                        [hit("获得奖杯！"), hit("初次奖励"), hit("关闭", 360, 918)],
+                        [hit("排名表"), hit("继续", 517, 1180)], [hit("获得奖励"), hit("继续", 360, 1180)],
+                        SCHEDULE + [hit("0/1", 600, 846)]])
+        capture = self.device.capture
+
+        def locked():
+            frame = capture()
+            if self.device.index == 2:
+                ImageDraw.Draw(frame).rectangle((160, 1140, 340, 1200), fill="grey")
+            return frame
+
+        self.device.capture = locked
+        q.legend_finish(target)
+        self.assertEqual(self.device.clicks[2:5], [(466, 1176), (360, 1172), (360, 918)])
+
     def test_limited_legend_ticket_cost_must_match_counter(self):
         quote = ITEMS + [hit("持有"), hit("3/32/3", 410, 848), hit("消耗1", 511, 930)]
         q = self.queue([quote])

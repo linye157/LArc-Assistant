@@ -7,6 +7,7 @@ import re
 import time
 
 from .data import ROOT, normalized, write_json
+from .legend import PREFERRED, UNLOCK, hishi_detail, open_card
 from .jita_tasks import (EVENTS, RaceTasks, compact_grade, event_step, race_conditions,
                          roster, selected)
 from .vision import ReadError
@@ -160,10 +161,24 @@ class DailyQueue(RaceTasks):
         if legend:
             if count != 1:
                 raise ReadError("日常传奇券数量异常")
-            self.press(f"选择{target}", lambda s: s.button(target, 475, 1010)
-                       if s.find(title, 0, 80) and s.tickets() == count else None)
-            self.press("打开传奇详情", lambda s: s.button(target, 620, 1000, 25, 250)
-                       if s.find(title, 0, 80) and race_conditions(s.hits, 620, 1000) else None)
+            card = None
+            if target in (PREFERRED, UNLOCK):
+                card = open_card(self, target == PREFERRED)
+                target = card.course
+            else:
+                self.press(f"选择{target}", lambda s: s.button(target, 475, 1010)
+                           if s.find(title, 0, 80) and s.tickets() == count else None)
+
+            def opponent(s):
+                if not s.find(title, 0, 80) or s.tickets() != 1:
+                    return None
+                race = race_conditions(s.hits, 620, 1000)
+                if card and card.hishi and (race != ("short", "turf", 1200) or not hishi_detail(s.frame)):
+                    raise ReadError("未核实菱曙及草地 1200 米")
+                return s.button(target, 620, 1000, 25, 250), race
+
+            point, expected = self.wait("核对传奇对手及赛道", opponent)
+            self.tap(point)
         else:
             self.press(f"选择{cup}", lambda s: s.button(cup, 590, 960)
                        if s.find(title, 0, 80) and s.has("月光奖", "木星杯") else None)
@@ -183,6 +198,8 @@ class DailyQueue(RaceTasks):
                 return None
             return race_conditions(s.hits, 320, 540), s.button("参赛", 1100, 1250)
         race, point = self.wait("赛事详情", details)
+        if legend and race != expected:
+            raise ReadError("传奇赛道变化，未参赛")
         self.tap(point)
         self.choose_runner(race)
         if legend:
@@ -226,9 +243,14 @@ class DailyQueue(RaceTasks):
                 return "特卖"
             if s.has("月光奖", "木星杯") and s.tickets() == 0:
                 return "用完"
+            if s.find(SWEEP, 0, 80) and s.has("困难", "普通") and s.tickets() == 0:
+                return "难度列表"
         if self.wait("剩余次数", after) == "特卖":
             self.tap(self.last.button("取消"))
-            self.wait("日常券清零", lambda s: "用完" if after(s) == "用完" else None)
+            self.wait("日常券清零", lambda s: None if (stage := after(s)) == "特卖" else stage)
+        if after(self.last) == "难度列表":
+            self.tap(self.last.button("返回", 1020, 1150, 30, 135, .82))
+            self.wait("返回杯赛列表", lambda s: "用完" if after(s) == "用完" else None)
         self.tap(self.last.button("返回", 1020, 1150, 30, 135, .82))
         self.wait("日常安排", lambda s: "已返回" if s.schedule() or s.menu() else None)
 
@@ -256,15 +278,36 @@ class DailyQueue(RaceTasks):
                    if s.matches(re.escape(target) + ".*", 20, 130)
                    and len(s.matches("人气第.*")) >= 2 and s.has("返回") else None, 24)
         self.item_quote(False, limited=limited)
-        self.press("查看传奇赛结果", lambda s: s.button("查看结果", 1120, 1230)
-                   if s.has("前往赛事", "更改战术") else None, 24)
-        def result(s):
+
+        def view(s):
+            if not s.has("前往赛事", "更改战术"):
+                return None
+            point = s.button("查看结果", 1120, 1230)
+            # A first challenge can have a locked, grey result shortcut.
+            x, y = point
+            if 170 <= x <= 320 and all(max(s.frame.getpixel((x+dx, y))) < 210 for dx in (-70, 70)):
+                return "首次", s.button("前往赛事", 1120, 1230)
+            return "结果", point
+
+        mode, point = self.wait("传奇赛观看方式", view, 24)
+        self.tap(point)
+        if mode == "首次":
+            self.press("观看首次传奇赛", lambda s: s.button("参赛", 1120, 1230)
+                       if s.matches(re.escape(target)+".*", 20, 130) and s.safe_cost() else None, 30)
+
+        def result(s, *, animation=True):
+            if s.has("获得奖杯", "初次奖励", "关闭"):
+                return "奖杯"
             if s.has("排名表", "继续"):
                 return "排名"
-            if s.find("第", 740, 900) and s.find("名", 740, 900) and len(s.hits) < 10:
+            if animation and s.find("第", 740, 900) and s.find("名", 740, 900) and len(s.hits) < 10:
                 return "动画"
-        if self.wait("传奇赛名次", result, 30) == "动画":
+        stage = self.wait("传奇赛名次", result, 120 if mode == "首次" else 30)
+        if stage == "动画":
             self.tap((360, 1052))
+            stage = self.wait("传奇赛排名或奖杯", lambda s: result(s, animation=False), 30)
+        if stage == "奖杯":
+            self.tap(self.last.button("关闭"))
         self.press("关闭排名", lambda s: s.button("继续", 1120, 1230) if s.has("排名表") else None)
         self.press("领取传奇奖励", lambda s: s.button("继续", 1120, 1230) if s.has("获得奖励") else None)
         if limited is not None:
@@ -392,7 +435,7 @@ class DailyQueue(RaceTasks):
             self.tap(result)
         return "已领取日常奖励"
 
-    def run(self, tasks, *, cup="木星杯", target="中山大奖赛"):
+    def run(self, tasks, *, cup="木星杯", target=UNLOCK):
         if (not tasks or set(tasks) - set(TASKS) or cup not in ("木星杯", "月光奖")
                 or (LEGEND in tasks and not normalized(target))):
             raise ReadError("请核对任务、日常杯赛和传奇赛名")
