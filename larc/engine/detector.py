@@ -146,19 +146,19 @@ class BarReader:
         return count
 
 
-# Uma Musume aptitude badges have distinct signature colors in HSV!
-# S: gold/yellow, A: magenta/red-pink, B: coral/pink-orange, C: green, D: cyan/blue,
-# E: purple, F: indigo/slate-blue, G: neutral gray.
+# Real-device calibrated HSV signatures measured on Uma Musume CN v2.6.0 (720x1280):
+# S: gold (H~21), A: orange (H~12), B: pink-magenta (H~171), C: green (H~53),
+# D: sky-blue (H~102), F: indigo-slate (H~124), E: purple (H~143), G: neutral gray (S~0, V~147).
 _APTITUDE_HSV_RULES: list[tuple[AptitudeGrade, tuple[int, int, int], tuple[int, int, int]]] = [
-    (AptitudeGrade.S, (18, 120, 170), (34, 255, 255)),     # Gold S badge
-    (AptitudeGrade.A, (162, 100, 140), (179, 255, 255)),   # Crimson/Pink-Red A (upper hue)
-    (AptitudeGrade.A, (0, 110, 150), (8, 255, 255)),       # Crimson/Pink-Red A (lower hue)
-    (AptitudeGrade.B, (9, 95, 150), (17, 255, 255)),       # Orange-coral B
-    (AptitudeGrade.C, (42, 75, 110), (82, 255, 255)),      # Green C
-    (AptitudeGrade.D, (90, 75, 110), (118, 255, 255)),     # Blue D
-    (AptitudeGrade.E, (125, 65, 100), (156, 255, 255)),    # Purple E
-    (AptitudeGrade.F, (112, 35, 80), (132, 130, 195)),     # Slate-blue F
-    (AptitudeGrade.G, (0, 0, 80), (179, 45, 200)),         # Gray G
+    (AptitudeGrade.S, (18, 120, 160), (30, 255, 255)),     # Gold S (measured H_med=21)
+    (AptitudeGrade.A, (7, 100, 160), (17, 255, 255)),      # Orange A (measured H_med=12)
+    (AptitudeGrade.B, (162, 75, 160), (179, 255, 255)),    # Pink-magenta B (measured H_med=171)
+    (AptitudeGrade.B, (0, 75, 160), (6, 255, 255)),        # Pink-red B wraparound
+    (AptitudeGrade.C, (42, 70, 120), (75, 255, 255)),      # Green C (measured H_med=53)
+    (AptitudeGrade.D, (88, 70, 120), (116, 255, 255)),     # Blue D
+    (AptitudeGrade.F, (117, 45, 90), (133, 180, 220)),     # Indigo-slate F
+    (AptitudeGrade.E, (134, 70, 120), (158, 255, 255)),    # Purple E (measured H_med=143)
+    (AptitudeGrade.G, (0, 0, 70), (179, 38, 195)),         # Neutral gray G (measured S=0, V=147)
 ]
 
 

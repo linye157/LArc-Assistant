@@ -82,14 +82,15 @@ class TestEngineLayer(unittest.TestCase):
         self.assertEqual(stars, 2)
 
     def test_zero_ocr_aptitude_classifier(self) -> None:
+        # Calibrated against live Uma Musume CN v2.6.0 pixels (S=gold, A=orange, B=pink, C=green, D=blue, E=purple, G=gray)
         cases = [
-            (AptitudeGrade.S, (25, 220, 235)),
-            (AptitudeGrade.A, (172, 200, 220)),
-            (AptitudeGrade.B, (13, 210, 230)),
-            (AptitudeGrade.C, (60, 180, 200)),
-            (AptitudeGrade.D, (105, 180, 200)),
-            (AptitudeGrade.E, (140, 170, 200)),
-            (AptitudeGrade.G, (0, 10, 150)),
+            (AptitudeGrade.S, (21, 198, 227)),
+            (AptitudeGrade.A, (12, 170, 245)),
+            (AptitudeGrade.B, (171, 121, 245)),
+            (AptitudeGrade.C, (53, 128, 215)),
+            (AptitudeGrade.D, (105, 160, 210)),
+            (AptitudeGrade.E, (143, 126, 227)),
+            (AptitudeGrade.G, (0, 0, 147)),
         ]
         for expected, hsv in cases:
             frame = np.full((120, 120, 3), 255, dtype=np.uint8)

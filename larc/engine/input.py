@@ -122,7 +122,7 @@ class FastInput:
         proc.stdin.write((cmd + "\n").encode("utf-8"))
         proc.stdin.flush()
 
-    def tap(self, x: int, y: int, *, hold_ms: int = 25) -> None:
+    def tap(self, x: int, y: int, *, hold_ms: int = 65) -> None:
         self.check_stop()
         t0 = time.perf_counter()
         with self._lock:

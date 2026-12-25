@@ -34,11 +34,11 @@ def _frame_with_aptitude(distance: str, dist_hsv: tuple[int, int, int], surf_hsv
 
 class TestTasksAndAPI(unittest.TestCase):
     def test_racer_selector_skips_f_and_stops_on_s(self) -> None:
-        # Initial screen -> after tap 0: G (gray) -> after tap 1: S (gold) + A turf (red-pink)
+        # Initial screen -> after tap 0: G (gray) -> after tap 1: S (gold) + A turf (orange)
         frames = [
             np.full((1280, 720, 3), 245, dtype=np.uint8),
-            _frame_with_aptitude("short", (0, 10, 150), (172, 200, 220)),
-            _frame_with_aptitude("short", (25, 220, 235), (172, 200, 220)),
+            _frame_with_aptitude("short", (0, 0, 147), (12, 170, 245)),
+            _frame_with_aptitude("short", (21, 198, 227), (12, 170, 245)),
         ]
         idx = {"i": 0}
         taps: list[tuple[int, int]] = []
