@@ -3,7 +3,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 verification/
+local/
 效果图/
+问题.txt
 data/local-settings.json
 data/inventory*.json
 !data/inventory.example.json

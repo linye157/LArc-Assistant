@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LArc Assistant v2 · 极速备赛与养成控制台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">L2</div>
+        <div>
+          <h1>LArc v2</h1>
+          <span>极速帧流 · 零 OCR 热路径</span>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="dashboard">控制台与测速</button>
+        <button class="nav-btn" data-tab="plans">备赛单与可视化选技</button>
+        <button class="nav-btn" data-tab="account">个人账号 Box</button>
+        <button class="nav-btn" data-tab="daily">日常与防死循环活动</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="pill" id="ocrBadge">OCR 引擎：未加载（零开销）</div>
+        <div class="pill muted" id="latencyBadge">抓帧：待连接</div>
+        <button class="btn danger full" id="globalStopBtn">紧急停止 (F8)</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- TAB 1: Dashboard -->
+      <section class="tab active" id="tab-dashboard">
+        <header class="page-head">
+          <div>
+            <h2>实时控制台</h2>
+            <p>直连雷电 9 渲染缓冲（PrintWindow / BitBlt），无需慢速 ADB 截图与全屏 OCR</p>
+          </div>
+          <div class="actions">
+            <button class="btn" id="refreshDevicesBtn">刷新雷电实例</button>
+            <button class="btn primary" id="benchBtn">实机毫秒测速</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>设备与极速通道</h3>
+            <div class="form-grid">
+              <label>雷电 9 实例
+                <select id="deviceSelect"></select>
+              </label>
+              <label>抓帧引擎
+                <select id="captureBackend">
+                  <option value="printwindow">PrintWindow（遮挡后台可用，~8-12ms）</option>
+                  <option value="bitblt">BitBlt（窗口可见最快，~1-5ms）</option>
+                  <option value="adb_raw">ADB Raw（最小化兜底）</option>
+                </select>
+              </label>
+              <label>触控引擎
+                <select id="inputBackend">
+                  <option value="win32_msg">Win32 后台消息（&lt;1ms，不抢鼠标）</option>
+                  <option value="adb_pipe">ADB 常驻管道（最小化可用）</option>
+                </select>
+              </label>
+            </div>
+            <div class="row gap" style="margin-top:12px;">
+              <button class="btn primary" id="connectBtn">连接并绑定</button>
+              <button class="btn" id="inspectCareerBtn">极速核对当前局</button>
+              <button class="btn" id="togglePreviewBtn">开启实时画面</button>
+            </div>
+
+            <div class="metrics" id="benchMetrics">
+              <div class="metric"><span>平均抓帧</span><strong id="mAvgMs">--</strong></div>
+              <div class="metric"><span>理论帧率</span><strong id="mFps">--</strong></div>
+              <div class="metric"><span>适性识别</span><strong id="mAptMs">--</strong></div>
+              <div class="metric"><span>体力条读取</span><strong id="mBarMs">--</strong></div>
+            </div>
+
+            <h3 style="margin-top:18px;">实时日志</h3>
+            <div class="log-box" id="logBox">等待连接雷电模拟器...</div>
+          </div>
+
+          <div class="card preview-card">
+            <div class="row between">
+              <h3>模拟器实时画面</h3>
+              <span class="badge" id="taskStateBadge">idle</span>
+            </div>
+            <div class="preview-wrap">
+              <img id="previewImg" alt="点击开启实时画面" />
+              <div class="preview-placeholder" id="previewPlaceholder">连接设备后点击「开启实时画面」</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Race Plans & Visual Skill Picker -->
+      <section class="tab" id="tab-plans">
+        <header class="page-head">
+          <div>
+            <h2>备赛单与可视化选技</h2>
+            <p>统一管理赛事条件、五维目标、双亲六卡配方，一键点选核心 / 金白兜底 / 备选 / 禁用</p>
+          </div>
+          <div class="actions">
+            <button class="btn" id="migrateBtn">导入旧版备赛单</button>
+            <button class="btn" id="newPlanBtn">新建备赛单</button>
+            <button class="btn primary" id="savePlanBtn">保存当前备赛单</button>
+          </div>
+        </header>
+
+        <div class="plans-layout">
+          <div class="card plan-list-card">
+            <h3>已保存备赛单</h3>
+            <div id="planList" class="list"></div>
+          </div>
+
+          <div class="card plan-editor-card">
+            <div class="form-grid-3">
+              <label>备赛单 ID <input id="planId" placeholder="hanshin-1400-curren" /></label>
+              <label>标题 <input id="planTitle" placeholder="阪神1400 · 真机伶" /></label>
+              <label>角色 <input id="planChar" placeholder="真机伶" /></label>
+              <label>服装 <input id="planCostume" placeholder="原皮 / 换装名" /></label>
+              <label>目标跑法
+                <select id="planStyle">
+                  <option value="front">领跑 (front)</option>
+                  <option value="pace">前列 (pace)</option>
+                  <option value="late">居中 (late)</option>
+                  <option value="end">后追 (end)</option>
+                </select>
+              </label>
+              <label>快速套用预设赛事
+                <select id="presetRaceSelect"></select>
+              </label>
+              <label>赛场 <input id="raceCourse" placeholder="阪神" /></label>
+              <label>距离 (米) <input id="raceMeters" type="number" value="1400" /></label>
+              <label>场地
+                <select id="raceSurface">
+                  <option value="turf">草地 (turf)</option>
+                  <option value="dirt">泥地 (dirt)</option>
+                </select>
+              </label>
+              <label>方向 <input id="raceTurn" placeholder="顺·内" /></label>
+              <label>季节 <input id="raceSeason" placeholder="春/夏/秋/冬" /></label>
+              <label>天气/路况 <input id="raceWeatherGround" placeholder="晴 / 良（可空）" /></label>
+            </div>
+
+            <div class="stats-row">
+              <label>速度 <input id="tSpeed" type="number" value="1600" /></label>
+              <label>耐力 <input id="tStamina" type="number" value="700" /></label>
+              <label>力量 <input id="tPower" type="number" value="1250" /></label>
+              <label>毅力 <input id="tGuts" type="number" value="1050" /></label>
+              <label>智力 <input id="tWisdom" type="number" value="1100" /></label>
+              <label>缺核心预留 SP <input id="reserveSp" type="number" value="450" /></label>
+            </div>
+
+            <div class="divider"></div>
+            <div class="row between">
+              <h3>可视化技能选择器</h3>
+              <div class="row gap">
+                <input id="skillSearch" placeholder="搜索技能名..." class="sm-input" />
+                <label class="chk"><input type="checkbox" id="onlyEligibleChk" checked /> 仅看符合本赛道/跑法</label>
+                <button class="btn" id="jitaPreviewBtn">预览姬塔导出</button>
+              </div>
+            </div>
+
+            <div class="skill-summary" id="skillSummary"></div>
+            <div class="skill-table-wrap">
+              <table class="skill-table">
+                <thead>
+                  <tr><th>技能</th><th>类型 / 下位</th><th>估值</th><th>一键分组（核心 / 兜底 / 备选 / 禁用）</th></tr>
+                </thead>
+                <tbody id="skillTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Personal Account Box -->
+      <section class="tab" id="tab-account">
+        <header class="page-head">
+          <div>
+            <h2>个人账号 Box（仅存本地 local/）</h2>
+            <p>集中管理自有马娘、支援卡突破、9 蓝种马谱系与常用借卡好友，与 AI 备赛工作流共用数据</p>
+          </div>
+          <div class="actions">
+            <button class="btn" id="rankParentsBtn">按 3+3+3 蓝 9 门槛排序种马</button>
+            <button class="btn primary" id="saveAccountBtn">保存账号档案</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>基本信息与自有支援卡</h3>
+            <div class="form-grid">
+              <label>账号昵称 <input id="accNick" /></label>
+              <label>区服 <input id="accServer" value="简中服" /></label>
+            </div>
+            <label style="margin-top:10px;display:block;">账号备注
+              <textarea id="accNotes" rows="2" placeholder="例如：当前目标赛事、主力卡组缺口..."></textarea>
+            </label>
+            <div class="row between" style="margin-top:14px;">
+              <h4>支援卡列表</h4>
+              <button class="btn sm" id="addSupportBtn">+ 新增支援卡</button>
+            </div>
+            <div id="supportList" class="item-stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <h3>自有 / 借用种马（9 蓝验证）</h3>
+              <button class="btn sm" id="addParentBtn">+ 新增种马</button>
+            </div>
+            <div id="parentList" class="item-stack"></div>
+            <div id="parentRankResult" class="rank-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Daily & Anti-Loop Events -->
+      <section class="tab" id="tab-daily">
+        <header class="page-head">
+          <div>
+            <h2>日常任务与防死循环活动</h2>
+            <p>日常传奇赛严格按距离适性 S &gt; A 优先选人；限时活动内置访问上限与画面停滞熔断</p>
+          </div>
+          <div class="actions">
+            <button class="btn" id="saveDailyBtn">保存配置</button>
+            <button class="btn primary" id="startDailyBtn">立即执行所选任务</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>任务开关与选人规则</h3>
+            <div class="stack">
+              <label class="chk"><input type="checkbox" id="dDailyRace" /> 日常赛事（一键消耗剩余日常券）</label>
+              <label class="chk"><input type="checkbox" id="dDailyLegend" /> 日常传奇赛（距离适性优先，杜绝短距离选出 F 适性）</label>
+              <div class="form-grid">
+                <label>日常传奇目标策略
+                  <select id="dLegendMode">
+                    <option value="unlock_first">未解锁碎片缺口最小优先</option>
+                    <option value="prefer_hishi">优先菱曙，否则缺口最小</option>
+                    <option value="manual">手动指定当前屏赛名</option>
+                  </select>
+                </label>
+                <label>最低距离适性门槛
+                  <select id="dLegendGrade">
+                    <option value="A">至少 A（优先 S）</option>
+                    <option value="S">仅限 S</option>
+                  </select>
+                </label>
+                <label>本次选人距离（实时预览用）
+                  <select id="dDistanceHint">
+                    <option value="short">短距离</option>
+                    <option value="mile">英里</option>
+                    <option value="middle">中距离</option>
+                    <option value="long">长距离</option>
+                  </select>
+                </label>
+                <label>场地
+                  <select id="dSurfaceHint">
+                    <option value="turf">草地</option>
+                    <option value="dirt">泥地</option>
+                  </select>
+                </label>
+              </div>
+              <label class="chk"><input type="checkbox" id="dLimitedLegend" /> 限时传奇赛（防死循环核对，已完成自动跳过）</label>
+              <label class="chk"><input type="checkbox" id="dLimitedCup" /> 限时大赛 / 群英联赛（防死循环核对，不自动消耗钻石）</label>
+              <label class="chk"><input type="checkbox" id="dTeamTrials" /> 团队竞技场</label>
+              <label class="chk"><input type="checkbox" id="dClaimRewards" /> 领取已完成日常奖励</label>
+              <label>单活动页面最大访问次数（超过即熔断跳过）
+                <input id="dMaxVisits" type="number" min="1" max="8" value="3" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>防死循环保护机制</h3>
+            <ul class="bullet-list">
+              <li><strong>零 OCR 适性分级</strong>：通过 HSV 徽章特征 0.2ms 判定 S/A/B/C/D/E/F/G，只选距离达标的角色。</li>
+              <li><strong>访问次数熔断</strong>：任意活动页面超过设定次数立即安全跳过，彻底杜绝重复进入。</li>
+              <li><strong>感知哈希（dHash）停滞检测</strong>：画面连续无变化自动熔断退出，不盲点、不卡死。</li>
+              <li><strong>已完成显式跳过</strong>：识别到已完成 / 剩余 0 次 / 重复入口直接跳过。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
