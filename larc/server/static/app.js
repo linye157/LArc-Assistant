@@ -358,6 +358,14 @@ function startTelemetryWS() {
       $("logBox").innerHTML = task.logs.map((l) => `[${l.ts}] ${l.message}`).join("<br/>");
       $("logBox").scrollTop = $("logBox").scrollHeight;
     }
+    const ftask = data.farm_task;
+    if (ftask) {
+      $("farmStateBadge").textContent = `${ftask.state} · ${ftask.task_name || "空闲"}`;
+      if (ftask.logs && ftask.logs.length) {
+        $("farmLogBox").innerHTML = ftask.logs.map((l) => `[${l.ts}] ${l.message}`).join("<br/>");
+        $("farmLogBox").scrollTop = $("farmLogBox").scrollHeight;
+      }
+    }
   };
   ws.onclose = () => setTimeout(startTelemetryWS, 2000);
 }
@@ -369,6 +377,14 @@ $("benchBtn").onclick = runBenchmark;
 $("togglePreviewBtn").onclick = togglePreview;
 $("globalStopBtn").onclick = () => api("/api/tasks/stop", { method: "POST" }).then(() => toast("已触发停止"));
 $("inspectCareerBtn").onclick = () => api("/api/tasks/career/inspect", { method: "POST" }).then(() => toast("已发起极速核对")).catch((e) => toast(e.message));
+$("startCareerBtn").onclick = () => api("/api/tasks/career/start", {
+  method: "POST",
+  body: JSON.stringify({ plan_id: state.currentPlan?.id || "", exam_mode: true, device_index: Number($("deviceSelect").value || 0) }),
+}).then(() => toast("已通过控制台启动自动养成")).catch((e) => toast(e.message));
+$("settleCareerBtn").onclick = () => api("/api/tasks/career/settle", {
+  method: "POST",
+  body: JSON.stringify({ plan_id: state.currentPlan?.id || "", exam_mode: true, buy_skills: true, device_index: Number($("deviceSelect").value || 0) }),
+}).then(() => toast("已启动自动购技、进化与结算")).catch((e) => toast(e.message));
 $("migrateBtn").onclick = async () => {
   const res = await api("/api/plans/migrate-legacy", { method: "POST" });
   toast(`已导入 ${res.count} 份旧版备赛单`);
@@ -450,6 +466,29 @@ $("startDailyBtn").onclick = async () => {
     toast(e.message);
   }
 };
+$("startFarmBtn").onclick = async () => {
+  try {
+    await api("/api/tasks/farm/start", {
+      method: "POST",
+      body: JSON.stringify({
+        device_index: Number($("fDeviceIdx").value || 1),
+        config: {
+          target_friend_name: $("fFriendName").value.trim(),
+          total_rounds: Number($("fTotalRounds").value || 500),
+          crown_rounds: Number($("fCrownRounds").value || 10),
+          stop_after_crown: $("fStopAfterCrown").checked,
+          borrow_support_every_round: $("fBorrowSupport").checked,
+          fast_select_first_friend: $("fFastFirst").checked,
+          tp_restore_mode: $("fTpMode").value,
+        },
+      }),
+    });
+    toast("已在副实例启动高速刷皇冠与友情点");
+  } catch (e) {
+    toast(e.message);
+  }
+};
+$("stopFarmBtn").onclick = () => api("/api/tasks/farm/stop", { method: "POST" }).then(() => toast("已停止刷友情/皇冠任务"));
 
 // Boot
 Promise.all([refreshDevices(), loadCatalogAndPlans(), loadAccount(), loadDailyConfig()]).then(startTelemetryWS);

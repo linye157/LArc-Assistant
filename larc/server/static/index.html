@@ -21,6 +21,7 @@
         <button class="nav-btn" data-tab="plans">备赛单与可视化选技</button>
         <button class="nav-btn" data-tab="account">个人账号 Box</button>
         <button class="nav-btn" data-tab="daily">日常与防死循环活动</button>
+        <button class="nav-btn" data-tab="farm">高速刷皇冠与友情点</button>
       </nav>
       <div class="sidebar-footer">
         <div class="pill" id="ocrBadge">OCR 引擎：未加载（零开销）</div>
@@ -66,7 +67,9 @@
             </div>
             <div class="row gap" style="margin-top:12px;">
               <button class="btn primary" id="connectBtn">连接并绑定</button>
-              <button class="btn" id="inspectCareerBtn">极速核对当前局</button>
+              <button class="btn primary" id="startCareerBtn">开始自动养成</button>
+              <button class="btn" id="settleCareerBtn">自动购技与结算</button>
+              <button class="btn" id="inspectCareerBtn">极速核对</button>
               <button class="btn" id="togglePreviewBtn">开启实时画面</button>
             </div>
 
@@ -283,6 +286,63 @@
               <li><strong>感知哈希（dHash）停滞检测</strong>：画面连续无变化自动熔断退出，不盲点、不卡死。</li>
               <li><strong>已完成显式跳过</strong>：识别到已完成 / 剩余 0 次 / 重复入口直接跳过。</li>
             </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Multi-Instance High-Speed Friend-Point & Crown Farmer -->
+      <section class="tab" id="tab-farm">
+        <header class="page-head">
+          <div>
+            <h2>高速刷皇冠与友情点（独立多开实例）</h2>
+            <p>可与雷电 0 养成并行运行：支持同时借指定种马（刷皇冠）+ 借指定支援卡（刷友情点），帧差事件驱动告别慢速死等</p>
+          </div>
+          <div class="actions">
+            <button class="btn danger" id="stopFarmBtn">停止刷友情/皇冠</button>
+            <button class="btn primary" id="startFarmBtn">在所选副实例启动</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>副实例参数（零钻石保护）</h3>
+            <div class="form-grid">
+              <label>目标模拟器实例编号（如雷电-1 填 1）
+                <input id="fDeviceIdx" type="number" min="0" max="9" value="1" />
+              </label>
+              <label>好友昵称关键词（首行直选可留空）
+                <input id="fFriendName" placeholder="留空默认选列表首位好友" />
+              </label>
+              <label>计划总轮数
+                <input id="fTotalRounds" type="number" min="1" max="50000" value="500" />
+              </label>
+              <label>优先借种马刷皇冠次数
+                <input id="fCrownRounds" type="number" min="0" max="50" value="10" />
+              </label>
+              <label>TP 不足策略
+                <select id="fTpMode">
+                  <option value="bottle_only">仅用免费活力饮料（严禁花萝卜）</option>
+                  <option value="stop">TP 不足立即安全停止</option>
+                </select>
+              </label>
+              <label class="chk" style="align-self:end;padding-bottom:6px;">
+                <input type="checkbox" id="fFastFirst" checked /> 列表首行零 OCR 极速直选
+              </label>
+              <label class="chk">
+                <input type="checkbox" id="fStopAfterCrown" /> 刷完皇冠次数即停止
+              </label>
+              <label class="chk">
+                <input type="checkbox" id="fBorrowSupport" checked /> 每轮借支援卡刷友情点
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <h3>刷友情/皇冠实时状态</h3>
+              <span class="badge" id="farmStateBadge">idle</span>
+            </div>
+            <div class="log-box" id="farmLogBox" style="margin-top:10px;height:310px;">等待在雷电-1 上启动刷友情点与皇冠任务...</div>
           </div>
         </div>
       </section>

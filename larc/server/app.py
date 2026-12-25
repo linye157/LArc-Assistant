@@ -35,7 +35,7 @@ from ..engine import (
     discover_ldplayer_instances,
 )
 from ..integrations import build_jita_priority_map
-from ..tasks import DailyQueueRunner, FastCareerRunner, TaskController
+from ..tasks import DailyQueueRunner, FastCareerRunner, FriendFarmConfig, FriendFarmRunner, TaskController
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -62,6 +62,18 @@ class DailyStartRequest(BaseModel):
     surface_hint: str = "turf"
 
 
+class CareerRunRequest(BaseModel):
+    plan_id: str = ""
+    exam_mode: bool = True
+    buy_skills: bool = True
+    device_index: int | None = None
+
+
+class FarmStartRequest(BaseModel):
+    device_index: int = 1
+    config: FriendFarmConfig = FriendFarmConfig()
+
+
 class AppRuntime:
     """Holds shared catalog, local store, active emulator transport, and task supervisor."""
 
@@ -70,6 +82,8 @@ class AppRuntime:
         self.store = store or LocalWorkspaceStore()
         self.detector = Detector()
         self.tasks = TaskController()
+        self.farm_tasks = TaskController()
+        self.farm_detector = Detector()
         self.active_instance: EmulatorInstance | None = None
         self.capture: FrameCapture | None = None
         self.capture_backend = CaptureBackend.PRINTWINDOW
@@ -144,6 +158,7 @@ class AppRuntime:
 
     def close(self) -> None:
         self.tasks.stop()
+        self.farm_tasks.stop()
         if self.capture is not None:
             self.capture.close()
 
@@ -378,6 +393,54 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail="已有任务正在运行")
         return {"started": True, "status": rt.tasks.snapshot().to_dict()}
 
+    @app.post("/api/tasks/career/settle")
+    def settle_career(req: CareerRunRequest) -> dict:
+        cfg = rt.store.load_career_config()
+        plans = rt.store.list_plans()
+        pid = req.plan_id or cfg.plan_id
+        plan = rt.store.get_plan(pid) if pid else (plans[0] if plans else None)
+        if not plan:
+            raise HTTPException(status_code=400, detail="请先创建或导入至少一份备赛单")
+        try:
+            if req.device_index is not None:
+                rt.connect(req.device_index, capture_backend=rt.capture_backend.value, input_backend=rt.input_backend.value)
+            cap = rt.ensure_capture()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        def _job(log, _stop):
+            with rt.make_input() as touch:
+                runner = FastCareerRunner(cap, touch, rt.detector, rt.catalog, plan, cfg)
+                return runner.settle_closing_career(exam_mode=req.exam_mode, buy_skills=req.buy_skills, log=log)
+
+        if not rt.tasks.start(f"自动购技与结算 · {plan.title}", _job):
+            raise HTTPException(status_code=409, detail="已有任务正在运行")
+        return {"started": True, "status": rt.tasks.snapshot().to_dict()}
+
+    @app.post("/api/tasks/career/start")
+    def start_career(req: CareerRunRequest) -> dict:
+        cfg = rt.store.load_career_config()
+        plans = rt.store.list_plans()
+        pid = req.plan_id or cfg.plan_id
+        plan = rt.store.get_plan(pid) if pid else (plans[0] if plans else None)
+        if not plan:
+            raise HTTPException(status_code=400, detail="请先创建或导入至少一份备赛单")
+        try:
+            if req.device_index is not None:
+                rt.connect(req.device_index, capture_backend=rt.capture_backend.value, input_backend=rt.input_backend.value)
+            cap = rt.ensure_capture()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        def _job(log, _stop):
+            with rt.make_input() as touch:
+                runner = FastCareerRunner(cap, touch, rt.detector, rt.catalog, plan, cfg)
+                return runner.run_career(exam_mode=req.exam_mode, log=log)
+
+        if not rt.tasks.start(f"自动养成 · {plan.title}", _job):
+            raise HTTPException(status_code=409, detail="已有任务正在运行")
+        return {"started": True, "status": rt.tasks.snapshot().to_dict()}
+
     @app.get("/api/tasks/status")
     def task_status() -> dict:
         return rt.tasks.snapshot().to_dict()
@@ -387,6 +450,33 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
         rt.tasks.stop()
         return {"stopped": True, "status": rt.tasks.snapshot().to_dict()}
 
+    # --- Multi-Instance Friend-Point & Crown Farmer (independent controller for LDPlayer-1) ---
+    @app.get("/api/tasks/farm/status")
+    def farm_status() -> dict:
+        return rt.farm_tasks.snapshot().to_dict()
+
+    @app.post("/api/tasks/farm/start")
+    def start_farm(req: FarmStartRequest) -> dict:
+        instances = rt.refresh_devices()
+        target = next((i for i in instances if i.index == req.device_index), None)
+        if target is None:
+            raise HTTPException(status_code=400, detail=f"未找到雷电模拟器实例 #{req.device_index}")
+
+        def _job(log, stop_ev):
+            with FrameCapture(target.render_hwnd, backend=CaptureBackend.PRINTWINDOW, adb_serial=target.adb_serial) as cap, \
+                 FastInput(hwnd=target.render_hwnd, backend=InputBackend.WIN32_MSG, stop_event=stop_ev) as touch:
+                runner = FriendFarmRunner(cap, touch, rt.farm_detector, req.config)
+                return runner.run(log=log)
+
+        if not rt.farm_tasks.start(f"高速刷皇冠/友情点 · #{target.index} {target.title}", _job):
+            raise HTTPException(status_code=409, detail="刷友情点任务已在运行中")
+        return {"started": True, "status": rt.farm_tasks.snapshot().to_dict()}
+
+    @app.post("/api/tasks/farm/stop")
+    def stop_farm() -> dict:
+        rt.farm_tasks.stop()
+        return {"stopped": True, "status": rt.farm_tasks.snapshot().to_dict()}
+
     @app.websocket("/ws/telemetry")
     async def ws_telemetry(ws: WebSocket) -> None:
         await ws.accept()
@@ -394,6 +484,7 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
             while True:
                 payload = {
                     "task": rt.tasks.snapshot().to_dict(),
+                    "farm_task": rt.farm_tasks.snapshot().to_dict(),
                     "capture_stats": rt.capture.stats.to_dict() if rt.capture else None,
                     "ocr_loaded": rt.detector._ocr_engine is not None,
                 }

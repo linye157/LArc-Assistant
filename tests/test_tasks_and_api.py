@@ -90,9 +90,9 @@ class TestTasksAndAPI(unittest.TestCase):
 
     def test_fast_career_runner_zero_ocr_inspect(self) -> None:
         frame = np.zeros((1280, 720, 3), dtype=np.uint8)
-        # Fill half of energy bar (212..514, 118..138)
-        patch = np.full((20, 151, 3), (22, 210, 230), dtype=np.uint8)
-        frame[118:138, 212:363] = cv2.cvtColor(patch, cv2.COLOR_HSV2BGR)
+        # Fill half of calibrated energy bar (230..510, 148..174)
+        patch = np.full((26, 140, 3), (22, 210, 230), dtype=np.uint8)
+        frame[148:174, 230:370] = cv2.cvtColor(patch, cv2.COLOR_HSV2BGR)
 
         cap = FrameCapture(backend=CaptureBackend.BITBLT, mock_provider=lambda: frame)
         touch = FastInput(backend=InputBackend.WIN32_MSG, mock_sink=lambda *_: None)
